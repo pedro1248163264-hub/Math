@@ -1006,6 +1006,79 @@ const TRACKS = {
      gen(m,tr){ return eqParenBoth(m); }}
   ]}
 };
+/* ---------- sub-tipos (grupos de levels) por trilha ----------
+   A pessoa pode desligar um grupo inteiro na aba Trilhas. O grupo é só um filtro de levels:
+   cada level continua existindo (estrelas, recordes e histórico ficam guardados). Todos os
+   levels de uma trilha pertencem a exatamente um grupo; a ordem dos grupos NÃO precisa seguir
+   a ordem da escada (ex.: "Várias parcelas" cobre levels intercalados). */
+const TRACK_TOPICS = {
+  soma:[
+    {id:'basic', levels:[1,2,3,4], name:['1–2 dígitos','1–2 digits']},
+    {id:'big', levels:[6,7,9,10], name:['3–4 dígitos','3–4 digits']},
+    {id:'parcels', levels:[5,8,11], name:['Várias parcelas','Multiple terms']}
+  ],
+  subtracao:[
+    {id:'basic', levels:[1,2,3,4], name:['1–2 dígitos','1–2 digits']},
+    {id:'big', levels:[6,7,9,10], name:['3–4 dígitos','3–4 digits']},
+    {id:'parcels', levels:[5,8,11], name:['Várias parcelas','Multiple terms']}
+  ],
+  multiplicacao:[
+    {id:'table', levels:[1,2], name:['Tabuada','Times tables']},
+    {id:'factors', levels:[5,8,9,10], name:['Dois fatores','Two factors']},
+    {id:'teens', levels:[4,7], name:['Fatores 11–19','Factors 11–19']},
+    {id:'chains', levels:[3,6,11], name:['Três fatores','Three factors']}
+  ],
+  divisao:[
+    {id:'table', levels:[1,2], name:['Tabuada','Times tables']},
+    {id:'one', levels:[4,5,8], name:['Divisão por 1 dígito','Division by 1 digit']},
+    {id:'two', levels:[7], name:['Divisão por 2 dígitos','Division by 2 digits']},
+    {id:'chains', levels:[3,6,9], name:['Divisões em sequência','Division chains']}
+  ],
+  porcentagem:[
+    {id:'basics', levels:[1,2,3], name:['Básicas','Basics']},
+    {id:'change', levels:[4], name:['Desconto e acréscimo','Discount and markup']},
+    {id:'inverse', levels:[5], name:['"É quantos %?"','"What % is it?"']},
+    {id:'advanced', levels:[6], name:['Valor original e variação','Original value and change']}
+  ],
+  decimais:[
+    {id:'addsub', levels:[1,2,3], name:['Soma e subtração','Add and subtract']},
+    {id:'muldiv', levels:[4,5,6], name:['Multiplicação e divisão','Multiply and divide']}
+  ],
+  fracoes:[
+    {id:'compare', levels:[1,3,9], name:['Comparação','Comparison']},
+    {id:'simplify', levels:[2], name:['Simplificação','Simplification']},
+    {id:'addsub', levels:[4,5,8,11], name:['Soma e subtração','Add and subtract']},
+    {id:'ofqty', levels:[6], name:['Fração de uma quantidade','Fraction of a quantity']},
+    {id:'muldiv', levels:[7,10], name:['Multiplicação e divisão','Multiply and divide']}
+  ],
+  expressoes:[
+    {id:'parens', levels:[1,2,4], name:['Parênteses','Parentheses']},
+    {id:'order', levels:[3,6,8], name:['Ordem das operações','Order of operations']},
+    {id:'powers', levels:[5,7,11], name:['Potências, raízes e sinais','Powers, roots and signs']},
+    {id:'brackets', levels:[9,10], name:['Colchetes e chaves','Brackets and braces']},
+    {id:'bigger', levels:[12,13,14,15], name:['Números maiores','Bigger numbers']}
+  ],
+  equacoes:[
+    {id:'basic', levels:[1,2], name:['Básicas','Basics']},
+    {id:'linear', levels:[3,4,7], name:['Constante ou fração','Constant or fraction']},
+    {id:'parens', levels:[5,10], name:['Parênteses','Parentheses']},
+    {id:'both', levels:[6], name:['x dos dois lados','x on both sides']},
+    {id:'proportion', levels:[8], name:['Proporção','Proportion']},
+    {id:'negative', levels:[9], name:['Números negativos','Negative numbers']}
+  ]
+};
+function trackTopics(key){
+  return TRACK_TOPICS[key] || [{id:'all', levels:Array.from({length:trackLevels(key)},(_,i)=>i+1), name:['Todos os níveis','All levels']}];
+}
+function topicOfLevel(key, level){
+  const l = Math.round(+level);
+  return trackTopics(key).find(tp=>tp.levels.includes(l)) || null;
+}
+function topicName(key, id){
+  const tp = trackTopics(key).find(x=>x.id===id);
+  return tp ? pickLang(tp.name) : id;
+}
+
 /* ---------- números negativos nos levels finais ----------
    Na prova aparecem contas com sinal. Nos últimos levels de subtração, multiplicação e divisão,
    parte das contas (NEG_RATE, sobe um pouco com m) vira uma variante com sinal, mantendo o nº de

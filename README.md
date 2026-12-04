@@ -32,6 +32,27 @@ A v1 sorteava a próxima conta entre ~40 famílias, uma a uma, e ajustava a difi
 
 Potenciação e radiciação **não são trilhas**: aparecem só dentro das Expressões, de forma leve (quadrados de bases até 13, cubos de bases até 5 — inclusive negativas, p.ex. (−3)³ — e raízes quadradas exatas até √169), para treinar a ordem das operações.
 
+### Sub-tipos no treino (grupos de levels)
+
+Ao abrir uma trilha na aba **Trilhas**, o **nível atual** aparece em destaque (número, nome e próximo nível) e a seção **Sub-tipos no treino** aparece como um card recolhido (no mesmo padrão dos cards de Ajustes) e, ao tocar, deixa ligar/desligar grupos inteiros de levels. Desligar um grupo tira os levels dele do **treino normal** — treino geral, **"Treinar só esta"**, nivelamento, prova, subida pedida, subida automática, aquecimento e reforço. O **Modo livre continua igual**, mostrando todos os levels.
+
+- Sempre fica **pelo menos um** sub-tipo ligado.
+- **Nada é apagado:** estrelas, recordes e histórico dos levels desligados ficam guardados (a escada mostra esses levels apagados).
+- A progressão **pula** os levels desligados. Se o nível atual for desligado, a trilha vai para o level ligado mais próximo e a barra/`m` recomeçam nesse level.
+- Uma subida em andamento para um level que acabou de ser desligado é **cancelada** (sem perder level nem estrelas).
+- A trilha é considerada **concluída** quando todos os levels dos sub-tipos **ligados** foram passados. Se um sub-tipo com levels pendentes for religado, a trilha **reabre** no primeiro level sem estrela.
+
+| Trilha | Sub-tipos (levels) |
+|---|---|
+| Soma / Subtração | 1–2 dígitos (1–4) · 3–4 dígitos (6, 7, 9, 10) · Várias parcelas (5, 8, 11) |
+| Multiplicação | Tabuada (1–2) · Dois fatores (5, 8, 9, 10) · Fatores 11–19 (4, 7) · Três fatores (3, 6, 11) |
+| Divisão | Tabuada (1–2) · Divisão por 1 dígito (4, 5, 8) · Divisão por 2 dígitos (7) · Divisões em sequência (3, 6, 9) |
+| Porcentagem | Básicas (1–3) · Desconto e acréscimo (4) · "É quantos %?" (5) · Valor original e variação (6) |
+| Contas com vírgula | Soma e subtração (1–3) · Multiplicação e divisão (4–6) |
+| Frações | Comparação (1, 3, 9) · Simplificação (2) · Soma e subtração (4, 5, 8, 11) · Fração de uma quantidade (6) · Multiplicação e divisão (7, 10) |
+| Expressões | Parênteses (1, 2, 4) · Ordem das operações (3, 6, 8) · Potências, raízes e sinais (5, 7, 11) · Colchetes e chaves (9, 10) · Números maiores (12–15) |
+| Equações | Básicas (1–2) · Constante ou fração (3, 4, 7) · Parênteses (5, 10) · x dos dois lados (6) · Proporção (8) · Números negativos (9) |
+
 Cada level tem nome, **meta de tempo** (ex.: Soma Nv 1 = 1,0 s … Nv 10 = 5,8 s) e uma **dica de tática** (mostrada na primeira vez que o level aparece, na prova e na aba Trilhas). **Números negativos:** nos levels finais de dois números de Subtração (3 dígitos − 3 dígitos em diante), Multiplicação (2 dígitos × 2 dígitos em diante) e Divisão (3 dígitos ÷ 2 dígitos e 4 dígitos ÷ 1 dígito) — os levels de várias parcelas não têm sinais —, de ~22% a ~38% das contas (sobe com `m`) vêm com sinal — `menor − maior`, `a − (−b)`, `(−a) × b`, `(−a) ÷ (−b)` — mantendo o número de dígitos do level. A resposta pode ser negativa (tecla ±, ✓ para confirmar) e a dica do level explica a regra de sinais. Essas contas não entram nos pesos de vai-um/empréstimo.
 
 ### Expressões: grupos, colchetes e chaves
@@ -187,7 +208,7 @@ Botão **Modo livre** na tela Início (abaixo de Treinar). Treino sem pressão e
 
 ## Telas
 
-Início (nível, meta, sequência, semana, botão **Treinar** ou **Começar nivelamento**, botão **Modo livre**, avisos "Recomendado: subir de level") · Trilhas (liga/desliga, level, barra, estrelas, escada de levels, dica, "treinar só esta", subir de level) · Treino (barra da rodada, chip da trilha/level, combo e XP, teclado) · Resumo da rodada · Estatísticas (precisão, % dentro da meta, contas por dia, por trilha) · Ajustes (meta, tamanho da rodada, desafio, aquecimento ligado/desligado e contas por tipo, tema, idioma PT/EN, voz/TTS, vibração, sons, modo foco, exportação CSV/JSON, aviso de exportar para a IA, apagar dados).
+Início (nível, meta, sequência, semana, botão **Treinar** ou **Começar nivelamento**, botão **Modo livre**, avisos "Recomendado: subir de level") · Trilhas (liga/desliga, level, barra, estrelas, escada de levels, **sub-tipos no treino**, dica, "treinar só esta", subir de level) · Treino (barra da rodada, chip da trilha/level, combo e XP, teclado) · Resumo da rodada · Estatísticas (precisão, % dentro da meta, contas por dia, por trilha) · Ajustes (meta, tamanho da rodada, desafio, aquecimento ligado/desligado e contas por tipo, tema, idioma PT/EN, voz/TTS, vibração, sons, modo foco, exportação CSV/JSON, aviso de exportar para a IA, apagar dados).
 
 ## Relatório para IA
 
@@ -236,4 +257,4 @@ Para lembrar de revisar a evolução de tempos em tempos, o app avisa quando pas
 node run-tests.js
 ```
 
-Sem dependências (só Node.js). Cobre geradores (exatidão, forma por level), fala, nivelamento, passo/convergência de `m`, XP, prova, reforço, patentes, simulação de usuários virtuais, `Progress`, saneamento/migração do `Store` uma rodada completa do `Session` com UI "muda" e o Modo livre (contas corretas em todo level/tamanho; `Store.data` e `localStorage` idênticos antes e depois). Layout, teclado e TTS reais não são cobertos: teste manualmente no navegador (ou com Playwright).
+Sem dependências (só Node.js). Cobre geradores (exatidão, forma por level), fala, nivelamento, passo/convergência de `m`, XP, prova, reforço, **sub-tipos no treino**, patentes, simulação de usuários virtuais, `Progress`, saneamento/migração do `Store` uma rodada completa do `Session` com UI "muda" e o Modo livre (contas corretas em todo level/tamanho; `Store.data` e `localStorage` idênticos antes e depois). Layout, teclado e TTS reais não são cobertos: teste manualmente no navegador (ou com Playwright).

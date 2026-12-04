@@ -722,6 +722,95 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   const o3 = runBlock({kind:'climb', track:'soma', level:7, count:CLIMB_ITEMS}, it2=>({correct:true, ms:it2.limitMs*1.5}));
   ok(!o3[o3.length-1].out.blockResult.test.pass, 'tudo acima do limite não passa');
 }
+// 3f5. sub-tipos: desligar um grupo tira os levels dele do treino normal, sem apagar progresso
+{
+  // cobertura: todo level pertence a exatamente um sub-tipo e os ids não repetem
+  let cover = true, idsOk = true;
+  TRACK_ORDER.forEach(k=>{
+    const seen = {}, ids = trackTopics(k).map(x=>x.id);
+    if(new Set(ids).size!==ids.length) idsOk = false;
+    trackTopics(k).forEach(tp=>{
+      if(!tp.id || !tp.levels.length) idsOk = false;
+      tp.levels.forEach(l=>{ if(l<1 || l>Engine.levelCount(k) || seen[l]) cover = false; seen[l] = 1; });
+    });
+    for(let l=1;l<=Engine.levelCount(k);l++) if(!seen[l]) cover = false;
+  });
+  ok(cover && idsOk, 'todo level pertence a exatamente um sub-tipo (e ids únicos)');
+
+  freshStore();
+  const tr = Engine.track('soma');
+  ok(Engine.normalizeOffTopics('soma',['big','big','nope']).join(',')==='big', 'sub-tipos desligados são saneados (dedupe, ids inválidos fora)');
+  ok(Engine.normalizeOffTopics('soma',Engine.topicIds('soma')).length===0, 'nunca fica com todos os sub-tipos desligados');
+  ok(Engine.setOffTopics('soma', Engine.topicIds('soma'))===false && tr.offTopics.length===0, 'setOffTopics recusa desligar o último sub-tipo');
+
+  // nível atual em grupo desligado → vai para o próximo level ligado; barra/m recomeçam
+  placeAll(5, 0.5);
+  tr.level = 5; tr.xp = 99; tr.m = 0.9; tr.testReady = true;
+  ok(Engine.setOffTopics('soma',['parcels']), 'desligar grupo do nível atual é aceito');
+  ok(tr.level===6 && tr.xp===0 && tr.m<0.5 && !tr.testReady, 'nível atual desligado vai para o próximo ligado e zera barra/m (level='+tr.level+')');
+  ok(Engine.enabledLevels(tr).join(',')==='1,2,3,4,6,7,9,10', 'levels desligados saem da lista de treino');
+  ok(Engine.prevEnabledLevel(tr,6)===4 && Engine.nextEnabledLevel(tr,4)===6, 'vizinhos pulam os levels desligados');
+  const view = Analytics.trackView('soma');
+  ok(view.topicCount===3 && view.enabledTopics===2 && view.topics.find(tp=>tp.id==='parcels').enabled===false, 'trackView expõe os sub-tipos ligados/desligados');
+
+  // rodada normal (inclusive "treinar só esta") nunca sorteia level desligado
+  let bad = 0;
+  for(let r=0;r<30;r++){
+    const opts = r%2 ? {size:24} : {onlyTrack:'soma', size:24};
+    Engine.planRound(opts).forEach(b=>{
+      if(b.kind==='climb' || b.kind==='placement') return;
+      (b.parts || [b]).forEach(p=>{ if(p.track==='soma' && !Engine.isLevelEnabled(tr,p.level)) bad++; });
+    });
+  }
+  ok(bad===0, 'nenhum bloco de treino usa level de sub-tipo desligado ('+bad+')');
+
+  // aquecimento sai do level ligado anterior (4), não do desligado (5)
+  const block = Engine.planRound({onlyTrack:'soma', size:24}).find(b=>b.kind==='practice' && b.warmup>0);
+  ok(!!block && block.level===6, 'bloco de treino fica no level ligado (6)');
+  if(block){
+    Engine.beginBlock(block); const it = Engine.nextItem(); Engine.abortBlock();
+    ok(it && it.level===4 && it.isWarmup, 'conta de aquecimento vem do level ligado anterior (level '+(it&&it.level)+')');
+  }
+
+  // subida em andamento para um level que acabou de ser desligado é cancelada sem perder nada
+  tr.climb = {level:6, need:CLIMB_ITEMS, results:[], askedAt:Date.now()};
+  const stars6 = tr.stars[6], totalBefore = Engine.starsTotal(tr);
+  Engine.setOffTopics('soma',['parcels','big']);
+  ok(!tr.climb && tr.level===4 && Engine.starsTotal(tr)===totalBefore && tr.stars[6]===stars6, 'subida para level desligado é cancelada (estrelas ficam)');
+  ok(Engine.isLevelEnabled(tr,4) && !Engine.isLevelEnabled(tr,6), 'filtro vale para os levels do grupo desligado');
+
+  // conclusão considera só os sub-tipos ligados; religar um grupo pendente reabre a trilha
+  freshStore();
+  const t2 = Engine.track('soma');
+  t2.placed = true; t2.level = 10; t2.offTopics = ['parcels']; t2.xp = Engine.xpNeed(t2); t2.testReady = true;
+  t2.stars = {1:3,2:3,3:3,4:3,6:3,7:3,9:3};
+  const outs = runBlock({kind:'test', track:'soma', level:10, count:TEST_ITEMS}, it=>({correct:true, ms:it.goalMs*0.7}));
+  ok(outs[outs.length-1].out.blockResult.test.pass && t2.done, 'trilha conclui quando todos os levels LIGADOS foram passados');
+  ok(t2.level===10 && !(t2.stars[5]>=1) && !(t2.stars[11]>=1), 'levels do grupo desligado não impedem a conclusão');
+  ok(Engine.setOffTopics('soma',[]) && !t2.done && t2.level===5 && t2.rank===0, 'religar sub-tipo com levels pendentes reabre no 1º level sem estrela');
+  ok(t2.stars[1]===3 && t2.stars[10]>=1, 'religar não apaga estrelas já conquistadas');
+
+  // religar um grupo pendente também puxa a trilha de volta mesmo se ela ainda não estava "concluída"
+  freshStore();
+  const t3 = Engine.track('soma');
+  t3.placed = true; t3.level = 10; t3.offTopics = ['parcels'];
+  t3.stars = {1:3,2:3,3:3,4:3,6:3,7:3,9:3,10:3};
+  ok(Engine.setOffTopics('soma',[]) && t3.level===5 && !t3.done, 'religar grupo pendente volta ao 1º level sem estrela (level '+t3.level+')');
+
+  // nivelamento também respeita o filtro (não começa nem passa por level desligado)
+  freshStore();
+  const t4 = Engine.track('soma'); t4.offTopics = ['basic'];
+  const sl = Engine.startLevel('soma');
+  ok(Engine.isLevelEnabled(t4, sl) && sl===5, 'nivelamento começa no 1º level ligado (level '+sl+')');
+  const pl = runBlock({kind:'placement', track:'soma', level:sl, count:PLACEMENT_ITEMS}, it=>({correct:true, ms:it.goalMs}));
+  ok(pl.every(o=>Engine.isLevelEnabled(t4, o.item.level)), 'nivelamento só usa levels ligados');
+
+  // persistência/migração: offTopics sobrevive ao normalize e trilha concluída com grupo desligado continua concluída
+  const all = {}; [1,2,3,4,6,7,9,10].forEach(l=>all[l]=3);
+  const d = Store.normalize({tracks:{soma:{ladder:2, placed:true, level:10, done:true, rank:1, stars:all, offTopics:['parcels','xxx']}}});
+  ok(d.tracks.soma.offTopics.join(',')==='parcels' && d.tracks.soma.done===true && d.tracks.soma.level===10, 'offTopics é saneado e preservado ao carregar');
+}
+
 // 3g. prova: aprovação sobe o level e dá estrelas; reprovação mantém o level
 {
   freshStore(); placeAll(3, 0.7);

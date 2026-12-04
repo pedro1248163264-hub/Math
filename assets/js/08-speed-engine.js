@@ -19,7 +19,7 @@ const Engine = {
   block:null,           // bloco em andamento ({kind,key,level,count,...})
   newTrack(key){
     return {key, ladder:ladderVersion(key), level:1, xp:0, m:M_START, rank:0, placed:false, testReady:false, done:false,
-      stars:{}, climb:null, strength:0.6, window:[], items:0, lastPracticeAt:0, reinforce:0, recentPairs:[],
+      stars:{}, climb:null, offTopics:[], strength:0.6, window:[], items:0, lastPracticeAt:0, reinforce:0, recentPairs:[],
       patternWeights:{}, digitWeights:{}, patternErrorStreak:{}, hotPairs:{}, bestMedian:{}};
   },
   track(key){
@@ -39,14 +39,106 @@ const Engine = {
   zone(ms, goal, limit){ const lim = limit || goal*ZONE_OK; return ms<=goal*ZONE_FAST ? 'fast' : ms<=lim ? 'ok' : 'slow'; },
   xpNeed(tr){ return tr.done ? RANK_XP : TRACK_XP_BASE + TRACK_XP_STEP*(tr.level-1); },
   levelCount(key){ return TRACKS[key].levels.length; },
+
+  /* ----- filtro de sub-tipos (grupos de levels) ----- */
+  topicIds(key){ return trackTopics(key).map(tp=>tp.id); },
+  // Lista saneada de grupos DESLIGADOS. Se todos aparecerem desligados, volta para [] (todos ligados):
+  // o app nunca fica sem nenhum sub-tipo para treinar.
+  normalizeOffTopics(key, off){
+    const ids = this.topicIds(key);
+    const valid = Array.isArray(off) ? [...new Set(off.filter(id=>ids.includes(id)))] : [];
+    return valid.length>=ids.length ? [] : valid;
+  },
+  isLevelEnabled(tr, level){
+    const tp = topicOfLevel(tr.key, level);
+    return !tp || !(tr.offTopics||[]).includes(tp.id);
+  },
+  enabledLevels(tr){
+    const off = tr.offTopics||[];
+    return trackTopics(tr.key).filter(tp=>!off.includes(tp.id))
+      .reduce((a,tp)=>a.concat(tp.levels),[]).sort((a,b)=>a-b);
+  },
+  topEnabledLevel(tr){
+    const e = this.enabledLevels(tr);
+    return e.length ? e[e.length-1] : 1;
+  },
+  nextEnabledLevel(tr, level){
+    const l = Math.round(+level)||0;
+    return this.enabledLevels(tr).find(x=>x>l) || null;
+  },
+  prevEnabledLevel(tr, level){
+    const l = Number.isFinite(+level) ? +level : Infinity;
+    const e = this.enabledLevels(tr).filter(x=>x<l);
+    return e.length ? e[e.length-1] : null;
+  },
+  // Level atual que deve estar ativo: o próprio, se ligado; senão o próximo ligado; senão o último
+  // ligado abaixo dele (só acontece quando a pessoa desliga o sub-tipo do level atual no topo).
+  resolveLevel(tr, level){
+    const n = this.levelCount(tr.key), l = U.clamp(Math.round(+level)||1, 1, n);
+    if(this.isLevelEnabled(tr, l)) return l;
+    return this.nextEnabledLevel(tr, l) || this.prevEnabledLevel(tr, l) || this.topEnabledLevel(tr);
+  },
+  firstMissingLevel(tr){
+    return this.enabledLevels(tr).find(l=>!(tr.stars[l]>=1)) || null;
+  },
+  // Reajusta a trilha depois de ligar/desligar um sub-tipo (também usado ao carregar o storage):
+  // • level atual desligado → vai para o sub-tipo ligado mais próximo e recomeça barra/m;
+  // • subida em andamento para um level desligado → cancela a subida;
+  // • trilha "concluída" que ganhou um sub-tipo com levels sem estrela → reabre no 1º deles;
+  // • trilha concluída → level exibido passa a ser o último sub-tipo ligado.
+  reconcileTrack(tr){
+    tr.offTopics = this.normalizeOffTopics(tr.key, tr.offTopics);
+    if(tr.climb && !this.isLevelEnabled(tr, tr.climb.level)) tr.climb = null;
+    if(tr.reinforce && !tr.placed) tr.reinforce = 0;
+    if(tr.reinforce && this.prevEnabledLevel(tr, tr.level)==null) tr.reinforce = 0;
+    if(!tr.placed){ tr.level = this.resolveLevel(tr, tr.level); return tr; }
+    if(tr.done){
+      const missing = this.firstMissingLevel(tr);
+      if(missing!=null){
+        tr.done = false; tr.rank = 0; tr.testReady = false; tr.xp = 0; tr.m = M_START; tr.climb = null; tr.reinforce = 0;
+        tr.level = missing;
+      } else tr.level = this.topEnabledLevel(tr);
+      return tr;
+    }
+    const next = this.resolveLevel(tr, tr.level);
+    if(next!==tr.level){
+      tr.level = next; tr.xp = 0; tr.m = M_START; tr.testReady = false; tr.climb = null; tr.reinforce = 0;
+    }
+    return tr;
+  },
+  setOffTopics(key, offTopics){
+    const tr = this.track(key), ids = this.topicIds(key);
+    const raw = Array.isArray(offTopics) ? [...new Set(offTopics.filter(id=>ids.includes(id)))] : [];
+    if(raw.length>=ids.length) return false;   // não deixa desligar o último sub-tipo
+    const before = tr.offTopics||[];
+    const enabledNow = before.filter(id=>!raw.includes(id));
+    // Religar um grupo com level pendente ABAIXO do atual faz a trilha voltar para o primeiro deles
+    // (é o caso de quem concluiu o resto e tinha desligado esse grupo). Se o pendente está à frente,
+    // a progressão normal chega nele.
+    let reopen = null;
+    if(tr.placed && !tr.done && enabledNow.length){
+      reopen = trackTopics(key).filter(tp=>enabledNow.includes(tp.id))
+        .reduce((a,tp)=>a.concat(tp.levels),[]).filter(l=>!(tr.stars[l]>=1) && l<tr.level)
+        .sort((a,b)=>a-b)[0];
+      if(reopen===undefined) reopen = null;
+    }
+    tr.offTopics = raw;
+    this.reconcileTrack(tr);
+    if(reopen!=null){
+      tr.level = reopen; tr.xp = 0; tr.m = M_START; tr.testReady = false; tr.climb = null; tr.reinforce = 0;
+    }
+    Store.save();
+    return true;
+  },
+
   // 0..1: quão cheia está a barra do level (ou da patente, na trilha concluída)
   barFrac(tr){ return U.clamp(tr.xp / this.xpNeed(tr), 0, 1); },
-  startLevel(key){ return Math.max(1, Math.round(this.levelCount(key)*PLACEMENT_START_FRAC)); },
+  startLevel(key){ return this.resolveLevel(this.track(key), Math.max(1, Math.round(this.levelCount(key)*PLACEMENT_START_FRAC))); },
 
   /* ----- subida de level pedida pela pessoa ----- */
   canClimb(tr){ return !!tr.placed && !tr.done && !tr.climb; },
-  // Nível-alvo: o seguinte; no último level, "subir" = concluir a trilha provando o próprio último level.
-  climbTarget(tr){ return Math.min(tr.level+1, this.levelCount(tr.key)); },
+  // Nível-alvo: o próximo level ligado; no último, "subir" = concluir a trilha provando o próprio level.
+  climbTarget(tr){ return this.nextEnabledLevel(tr, tr.level) || tr.level; },
   startClimb(key){
     const tr = this.track(key);
     if(!this.canClimb(tr)) return false;
@@ -66,7 +158,7 @@ const Engine = {
   recentMedian(tr){ const c=this.recent(tr).filter(x=>x.correct).map(x=>x.ms); return c.length ? U.median(c) : null; },
   starsTotal(tr){ return Object.values(tr.stars||{}).reduce((a,b)=>a+b,0); },
   starsMax(key){ return this.levelCount(key)*3; },
-  levelsPassed(tr){ return tr.done ? this.levelCount(tr.key) : Math.max(0, tr.level-1); },
+  levelsPassed(tr){ return this.enabledLevels(tr).filter(l=>tr.stars[l]>=1).length; },
 
   /* ----- pesos por padrão / dígito / par (herdados do motor anterior) ----- */
   patternAttrs:{ soma:['carries'], subtracao:['borrows'], porcentagem:['pct'], decimais:['decimalPlaces'], fracoes:['case'] },
@@ -248,7 +340,7 @@ const Engine = {
     // Refazer a prova de um level já conquistado (para melhorar as estrelas): rodada de um bloco só.
     if(opts.retake && TRACKS[opts.retake.key]){
       const rk = opts.retake.key, tr = this.track(rk);
-      if(tr.placed && opts.retake.level>=1 && (tr.done || opts.retake.level<tr.level))
+      if(tr.placed && opts.retake.level>=1 && this.isLevelEnabled(tr, opts.retake.level) && (tr.done || opts.retake.level<tr.level))
         return [{kind:'test', track:rk, level:opts.retake.level, count:TEST_ITEMS, warmup:0}];
     }
     const keys = opts.onlyTrack && TRACKS[opts.onlyTrack] ? [opts.onlyTrack] : this.activeKeys();
@@ -259,7 +351,7 @@ const Engine = {
     });
     const placed = keys.filter(k=>this.track(k).placed);
     // Subidas pedidas: cada trilha com pedido em andamento ganha um bloco único com as contas que faltam.
-    const climbs = placed.filter(k=>this.track(k).climb && this.climbLeft(this.track(k))>0).slice(0,CLIMB_MAX_PER_ROUND);
+    const climbs = placed.filter(k=>{ const tr=this.track(k); return tr.climb && this.isLevelEnabled(tr, tr.climb.level) && this.climbLeft(tr)>0; }).slice(0,CLIMB_MAX_PER_ROUND);
     const climbLen = k => opts.onlyTrack ? this.climbLeft(this.track(k)) : Math.min(this.climbLeft(this.track(k)), CLIMB_BLOCK_MAX);
     climbs.forEach(k=>total += climbLen(k));
     let prev = null; const used = {};
@@ -270,9 +362,10 @@ const Engine = {
       const warmN = this.warmupItems();
       while(chosen.length<mixN){ const k = this.pickTrack(pool, null, {}); chosen.push(k); pool.splice(pool.indexOf(k), 1); }
       const parts = chosen.map((key, i)=>{
-        const tr = this.track(key), reinforce = !!tr.reinforce && tr.level>1 && !tr.climb;
-        const level = reinforce ? tr.level-1 : tr.level;
-        const warmup = (!reinforce && level>1) ? warmN : 0;
+        const tr = this.track(key), prevLevel = this.prevEnabledLevel(tr, tr.level);
+        const reinforce = !!tr.reinforce && prevLevel!=null && !tr.climb;
+        const level = reinforce ? prevLevel : tr.level;
+        const warmup = (!reinforce && prevLevel!=null) ? warmN : 0;
         const len = Math.floor(remaining/mixN) + (i<remaining%mixN ? 1 : 0);
         return {track:key, level, count:len+warmup, warmup, reinforce};
       });
@@ -283,9 +376,10 @@ const Engine = {
       const key = this.pickTrack(placed, prev, used), tr = this.track(key);
       const remaining = size-total;
       let len = remaining<=BLOCK_MAX+2 ? Math.max(remaining, 5) : rr(BLOCK_MIN, BLOCK_MAX);
-      const reinforce = !!tr.reinforce && tr.level>1 && !tr.climb;
-      const level = reinforce ? tr.level-1 : tr.level;
-      const warmup = (!used[key] && !reinforce && level>1) ? this.warmupItems() : 0;
+      const prevLevel = this.prevEnabledLevel(tr, tr.level);
+      const reinforce = !!tr.reinforce && prevLevel!=null && !tr.climb;
+      const level = reinforce ? prevLevel : tr.level;
+      const warmup = (!used[key] && !reinforce && prevLevel!=null) ? this.warmupItems() : 0;
       blocks.push({kind:'practice', track:key, level, count:len+warmup, warmup, reinforce});
       total += len; prev = key; used[key] = (used[key]||0)+1;
     }
@@ -353,7 +447,7 @@ const Engine = {
     let level=b.level, m=tr.m, kind='practice', isWarmup=false, isReinforce=false, size='mid';
     if(b.kind==='placement'){ level=b.lvl; m=PLACEMENT_M; kind='placement'; }
     else if(b.reinforce){ m=0.6; isReinforce=true; }
-    else if(b.kind!=='test' && b.kind!=='climb' && b.idx<b.warmup){ level=Math.max(1,b.level-1); m=WARMUP_M; isWarmup=true; }
+    else if(b.kind!=='test' && b.kind!=='climb' && b.idx<b.warmup){ level=this.prevEnabledLevel(tr,b.level)||b.level; m=WARMUP_M; isWarmup=true; }
     else {
       // contas de verdade: metade grande (metade de cima do level), metade pequena (metade de baixo)
       if(b.kind==='test'){ m=Math.max(tr.m, TEST_MIN_M); kind='test'; }
@@ -472,13 +566,14 @@ const Engine = {
     this.nudgeDigits(tr, item.digitKey, item.digits, good);
     out.hint = this.nudgePatternWeight(tr, item, correct, good);
     this.registerPairRt(tr, item, ms, correct, out.zone==='fast');
-    // Reforço suave: patinando mesmo com m no mínimo → o próximo bloco roda um level abaixo.
-    if(!reinforce && tr.level>1 && !tr.reinforce){
+    // Reforço suave: patinando mesmo com m no mínimo → o próximo bloco roda um sub-tipo abaixo.
+    const prev = this.prevEnabledLevel(tr, tr.level);
+    if(!reinforce && prev!=null && !tr.reinforce){
       const rec = this.recent(tr, REINFORCE_MIN_ITEMS).filter(w=>w.level===tr.level);
       if(rec.length>=REINFORCE_MIN_ITEMS && U.mean(rec.map(w=>w.correct?1:0))<REINFORCE_ACC && tr.m<=REINFORCE_M){
         tr.reinforce = 1; tr.m = REINFORCE_M_RESET;
         tr.window.forEach(w=>{ if(w.level===tr.level) w.old = true; });
-        out.events.push({type:'reinforce', key:tr.key, level:tr.level-1});
+        out.events.push({type:'reinforce', key:tr.key, level:prev});
       }
     }
   },
@@ -489,11 +584,12 @@ const Engine = {
     if(rec.length<AUTO_UP_ITEMS) return;
     const acc = rec.filter(w=>w.correct).length/rec.length, fast = rec.filter(w=>w.zone==='fast').length/rec.length;
     if(acc<AUTO_UP_ACC || fast<AUTO_UP_FAST) return;
-    const from = tr.level, n = this.levelCount(tr.key), r = {};
+    const from = tr.level, r = {};
     tr.stars[from] = Math.max(tr.stars[from]||0, 1);
     tr.testReady = false; tr.xp = 0;
-    if(from<n){ tr.level++; tr.m = M_AFTER_LEVELUP; r.newLevel = tr.level; }
-    else { tr.done = true; tr.rank = 0; r.finished = true; }
+    const next = this.nextEnabledLevel(tr, from);
+    if(next!=null){ tr.level = next; tr.m = M_AFTER_LEVELUP; r.newLevel = next; }
+    else { tr.done = true; tr.rank = 0; tr.level = this.topEnabledLevel(tr); r.finished = true; }
     tr.strength = Math.max(tr.strength, 0.7);
     tr.window.forEach(w=>{ w.old = true; });
     out.events.push({type:'levelUp', key:tr.key, level:from, newLevel:r.newLevel||null, stars:1, finished:!!r.finished, auto:true});
@@ -501,8 +597,9 @@ const Engine = {
   _placementStep(b, item, good){
     b.visited.push(item.level);
     if(good) b.bestSuccess = Math.max(b.bestSuccess, item.level);
-    const n = this.levelCount(b.key);
-    b.lvl = U.clamp(item.level + (good ? 1 : -1), 1, n);
+    const tr = this.track(b.key);
+    const step = good ? this.nextEnabledLevel(tr, item.level) : this.prevEnabledLevel(tr, item.level);
+    b.lvl = step!=null ? step : item.level;
   },
   _finishBlock(b, tr, out){
     out.blockDone = true;
@@ -547,9 +644,9 @@ const Engine = {
       if(stars>prevStars){ tr.stars[b.level] = stars; r.improved = isCurrent ? true : stars>prevStars; }
       if(isCurrent){
         tr.testReady = false; tr.xp = 0;
-        const n = this.levelCount(tr.key);
-        if(tr.level<n){ tr.level++; tr.m = M_AFTER_LEVELUP; r.leveledUp = true; r.newLevel = tr.level; }
-        else { tr.done = true; tr.rank = 0; r.finished = true; }
+        const next = this.nextEnabledLevel(tr, b.level);
+        if(next!=null){ tr.level = next; tr.m = M_AFTER_LEVELUP; r.leveledUp = true; r.newLevel = next; }
+        else { tr.done = true; tr.rank = 0; tr.level = this.topEnabledLevel(tr); r.finished = true; }
         tr.strength = Math.max(tr.strength, 0.7);
         out.events.push({type:'levelUp', key:tr.key, level:b.level, newLevel:r.newLevel||null, stars, finished:r.finished});
       } else {
@@ -574,14 +671,15 @@ const Engine = {
     const ratios = rs.filter(x=>x.c && x.r!=null).map(x=>x.r), medR = ratios.length ? U.median(ratios) : null;
     const pass = c>=this.climbPassNeed(N) && medR!=null && medR<=TEST_PASS_MEDIAN_RATIO;
     const stars = !pass ? 0 : (c>=Math.ceil(N*0.9) && h>=Math.ceil(N*0.6)) ? 3 : h>=Math.ceil(N*0.4) ? 2 : 1;
-    const from = tr.level, n = this.levelCount(tr.key);
+    const from = tr.level;
     const r = {pass, stars, correct:c, hits:h, medianMs:med, goalMs:goal, total:N, retake:false, improved:false, leveledUp:false, finished:false};
     tr.climb = null;
     if(pass){
       tr.stars[from] = Math.max(tr.stars[from]||0, stars); r.improved = true;
       tr.testReady = false; tr.xp = 0;
-      if(from<n){ tr.level++; tr.m = M_AFTER_LEVELUP; r.leveledUp = true; r.newLevel = tr.level; }
-      else { tr.done = true; tr.rank = 0; r.finished = true; }
+      const next = this.nextEnabledLevel(tr, from);
+      if(next!=null){ tr.level = next; tr.m = M_AFTER_LEVELUP; r.leveledUp = true; r.newLevel = next; }
+      else { tr.done = true; tr.rank = 0; tr.level = this.topEnabledLevel(tr); r.finished = true; }
       tr.strength = Math.max(tr.strength, 0.7);
       out.events.push({type:'levelUp', key:tr.key, level:from, newLevel:r.newLevel||null, stars, finished:r.finished});
     } else {
@@ -594,9 +692,9 @@ const Engine = {
     const n = this.levelCount(b.key);
     const tail = b.visited.slice(-PLACEMENT_TAIL);
     const est = tail.length ? Math.floor(U.mean(tail)) : 1;
-    const placed = U.clamp(Math.min(est, Math.max(1,b.bestSuccess)), 1, n);
+    const placed = this.resolveLevel(tr, U.clamp(Math.min(est, Math.max(1,b.bestSuccess)), 1, n));
     tr.level = placed; tr.placed = true; tr.xp = 0; tr.m = M_START; tr.testReady = false; tr.done = false; tr.rank = 0;
-    for(let l=1; l<placed; l++) tr.stars[l] = Math.max(tr.stars[l]||0, 1);
+    this.enabledLevels(tr).forEach(l=>{ if(l<placed) tr.stars[l] = Math.max(tr.stars[l]||0, 1); });
     const good = rs.filter(r=>r.correct && r.zone!=='slow').length;
     tr.strength = U.clamp(rs.length ? good/rs.length : 0.6, 0.3, 0.9);
     out.events.push({type:'placed', key:b.key, level:placed});

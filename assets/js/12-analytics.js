@@ -84,9 +84,15 @@ const Analytics = {
   // Visão de uma trilha para a UI (level, barra, estrelas, meta x mediana recente).
   trackView(key){
     const tr = Engine.track(key), n = Engine.levelCount(key);
+    const off = tr.offTopics||[];
+    const topics = trackTopics(key).map(tp=>({id:tp.id, name:pickLang(tp.name), levels:tp.levels.slice(),
+      enabled:!off.includes(tp.id), stars:tp.levels.reduce((a,l)=>a+(tr.stars[l]||0),0),
+      starsMax:tp.levels.length*3, passed:tp.levels.filter(l=>tr.stars[l]>=1).length}));
+    const enabled = Engine.enabledLevels(tr);
     return {key, tr, n, level:tr.level, placed:tr.placed, done:tr.done, rank:tr.rank,
       bar:Engine.barFrac(tr), xp:Math.round(tr.xp), need:Engine.xpNeed(tr), testReady:tr.testReady,
-      stars:Engine.starsTotal(tr), starsMax:Engine.starsMax(key),
+      stars:Engine.starsTotal(tr), starsMax:Engine.starsMax(key), levelsPassed:Engine.levelsPassed(tr), enabledLevels:enabled,
+      topics, enabledTopics:topics.filter(tp=>tp.enabled).length, topicCount:topics.length, offTopics:off.slice(),
       goalMs:Engine.goalMs(tr), limitSmall:Engine.limitMs(tr, tr.level, 'small'), limitBig:Engine.limitMs(tr, tr.level, 'big'),
       metaBig:Engine.goalMs(tr, tr.level, 'big'), medSmall:Engine.recentMedianSize(tr,'small'), medBig:Engine.recentMedianSize(tr,'big'), median:Engine.recentMedian(tr), accuracy:Engine.recentAccuracy(tr),
       active:Engine.activeKeys().includes(key)};

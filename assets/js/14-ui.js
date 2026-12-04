@@ -13,6 +13,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'
 const UI = {
   retake:null,           // {key, level} selecionado na escada para refazer a prova
   openTrack:null,        // trilha com o painel de detalhes aberto na aba Trilhas
+  openTopicSections:new Set(), // trilhas com o card de sub-tipos aberto
   overlayAction:null,    // ação do botão principal do overlay visível (Enter também a dispara)
   keypadMode:null,
   pulseHistory:[],
@@ -178,12 +179,13 @@ const UI = {
       let status;
       if(!v.placed) status = t('track_placing');
       else if(v.done) status = v.rank>0 ? tf('track_master',{n:v.rank}) : t('track_done');
-      else status = tf('track_level_short',{n:v.level})+'/'+v.n;
+      else status = tf('track_level_of',{n:v.level,x:v.n});
       const cl = v.tr.climb;
       const badge = !v.placed || v.done ? '' : cl ? `<span class="badge">⬆ ${cl.results.length}/${cl.need}</span>` : v.testReady ? `<span class="badge">${esc(t('test_waiting'))}</span>` : '';
+      const topicsBadge = v.enabledTopics<v.topicCount ? ` · 📚 ${tf('subtopics_badge',{k:v.enabledTopics,n:v.topicCount})}` : '';
       card.innerHTML = `<div class="tc-head"><div class="tc-sym">${esc(def.sym)}</div>
         <div class="tc-main"><div class="tc-name">${esc(trackLabel(key))}${badge}</div>
-        <div class="tc-sub">${esc(status)}${v.placed?' · ★ '+v.stars+'/'+v.starsMax:''}</div></div>
+        <div class="tc-sub">${esc(status)}${v.placed?' · ★ '+v.stars+'/'+v.starsMax:''}${esc(topicsBadge)}</div></div>
         <label class="switch"><input type="checkbox" ${v.active?'checked':''}><span class="track"><span class="thumb"></span></span></label></div>
         <div class="tc-bar"><i style="width:${v.placed?Math.round(v.bar*100):0}%"></i></div>`;
       const head = card.querySelector('.tc-head');
@@ -207,8 +209,15 @@ const UI = {
     box.className = 'tc-detail';
     let html = '';
     if(v.placed){
-      const lvlName = v.done ? levelName(key, v.n) : levelName(key, v.level);
-      html += `<div class="tc-lvl">${esc(tf('track_level_short',{n:v.done?v.n:v.level}))} — ${esc(lvlName)}</div>`;
+      const topLevel = Engine.topEnabledLevel(tr), shownLevel = v.done ? topLevel : v.level;
+      const lvlName = levelName(key, shownLevel);
+      const nextLevel = v.done ? null : Engine.nextEnabledLevel(tr, v.level);
+      const nextLine = v.done
+        ? t('all_levels_done')
+        : nextLevel!=null ? tf('next_level',{n:nextLevel, name:levelName(key, nextLevel)}) : t('last_level_hint');
+      html += `<div class="tc-level-hero"><div class="tc-level-num"><span>${esc(t('level_word'))}</span><b>${shownLevel}</b><span>${esc(tf('of_total',{n:v.n}))}</span></div>`+
+        `<div class="tc-level-copy"><div class="tc-level-name">${esc(lvlName)}</div><div class="tc-level-next">${esc(nextLine)}</div>`+
+        `<div class="tc-level-tags"><span>${esc(tf('subtopics_badge',{k:v.enabledTopics,n:v.topicCount}))}</span>${v.done?`<span>${esc(t('track_done'))}</span>`:''}</div></div></div>`;
       const g = x=>x==null?'—':this.fmtGoal(x);
       html += `<div class="tc-stats"><span>${esc(t('size_small'))} <b>${g(v.medSmall)}</b> / ${esc(t('limit_label'))} ${g(v.limitSmall)} · ${esc(t('goal_label'))} ${g(v.goalMs)}</span>`+
         `<span>${esc(t('size_big'))} <b>${g(v.medBig)}</b> / ${esc(t('limit_label'))} ${g(v.limitBig)} · ${esc(t('goal_label'))} ${g(v.metaBig)}</span>`+
@@ -217,20 +226,59 @@ const UI = {
       if(!v.done) html += `<div class="tc-xp">${v.xp}/${v.need} XP${v.bar>=1&&!v.testReady?' · '+esc(t('bar_full_wait')):''}</div>`;
       let lad = '';
       for(let l=1;l<=v.n;l++){
-        const st = tr.stars[l]||0, cur = !v.done && l===v.level;
-        lad += `<div data-l="${l}" class="lad${cur?' cur':''}${st?' got':''}${(st&&st<3&&(v.done||l<v.level))?' tap':''}${(!st&&!cur&&l>v.level&&!v.done)?' lock':''}"><b>${l}</b><span>${st?'★'.repeat(st):'·'}</span></div>`;
+        const st = tr.stars[l]||0, cur = !v.done && l===v.level, on = Engine.isLevelEnabled(tr, l);
+        lad += `<div data-l="${l}" class="lad${cur?' cur':''}${st?' got':''}${(!on)?' dis':''}${(on&&st&&st<3&&(v.done||l<v.level))?' tap':''}${(!on||(!st&&!cur&&l>v.level&&!v.done))?' lock':''}"><b>${l}</b><span>${st?'★'.repeat(st):'·'}</span></div>`;
       }
       html += `<div class="ladder">${lad}</div>`;
-      const tipLevel = v.done ? v.n : v.level;
+      const tipLevel = v.done ? topLevel : v.level;
       html += `<div class="tc-tip"><b>${esc(t('level_tip_title'))}</b><br>${esc(levelTip(key, tipLevel))}</div>`;
     } else {
       html += `<p>${esc(t('placement_card_sub'))}</p>`;
+    }
+    // Sub-tipos (grupos de levels): card recolhido, no mesmo padrão dos cards de Ajustes.
+    if(v.topicCount>1){
+      const topicsOpen = this.openTopicSections.has(key);
+      html += `<section class="settings-accordion card tc-topics${topicsOpen?' open':''}">`+
+        `<button type="button" class="settings-accordion-trigger" aria-expanded="${topicsOpen}" aria-controls="track-topics-${key}">`+
+        `<span>${esc(t('subtopics_title'))}</span>`+
+        `<span class="tc-topics-side"><span class="tc-topics-count">${esc(tf('subtopics_badge',{k:v.enabledTopics,n:v.topicCount}))}</span>`+
+        `<svg class="settings-accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>`+
+        `<div id="track-topics-${key}" class="settings-accordion-panel"><div class="settings-accordion-content">`+
+        `<div class="tc-tip">${esc(t('subtopics_sub'))}</div><div class="topic-list">`;
+      v.topics.forEach(tp=>{
+        html += `<label class="topic-row${tp.enabled?'':' off'}"><span class="topic-main"><span class="topic-name">${esc(tp.name)}</span>`+
+          `<span class="topic-meta">${tp.passed}/${tp.levels.length} · ★ ${tp.stars}/${tp.starsMax}</span></span>`+
+          `<span class="switch"><input type="checkbox" data-topic="${esc(tp.id)}" ${tp.enabled?'checked':''}><span class="track"><span class="thumb"></span></span></span></label>`;
+      });
+      html += `</div>${v.enabledTopics<v.topicCount?`<button class="btn btn-ghost small" data-all-topics>${esc(t('subtopics_all_on'))}</button>`:''}`+
+        `</div></div></section>`;
     }
     box.innerHTML = html;
     box.querySelectorAll('.lad.tap').forEach(el=>{
       el.onclick = ()=>{ this.retake = (this.retake && this.retake.key===key && this.retake.level===+el.dataset.l) ? null : {key, level:+el.dataset.l}; this.renderTracks(); };
       if(this.retake && this.retake.key===key && this.retake.level===+el.dataset.l) el.classList.add('sel');
     });
+    const topicCard = box.querySelector('.tc-topics');
+    if(topicCard){
+      const trigger = topicCard.querySelector('.settings-accordion-trigger');
+      trigger.onclick = ()=>{
+        const open = topicCard.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(open));
+        if(open) this.openTopicSections.add(key); else this.openTopicSections.delete(key);
+      };
+    }
+    box.querySelectorAll('input[data-topic]').forEach(inp=>{
+      inp.onchange = ev=>{
+        const id = ev.target.dataset.topic;
+        const off = (tr.offTopics||[]).filter(x=>x!==id);
+        if(!ev.target.checked) off.push(id);
+        if(!Engine.setOffTopics(key, off)){ ev.target.checked = true; this.toast(t('subtopics_keep_one')); return; }
+        if(this.retake && this.retake.key===key && !Engine.isLevelEnabled(Engine.track(key), this.retake.level)) this.retake = null;
+        this.renderTracks(); this.renderHome();
+      };
+    });
+    const allTopics = box.querySelector('[data-all-topics]');
+    if(allTopics) allTopics.onclick = ()=>{ Engine.setOffTopics(key, []); this.retake = null; this.renderTracks(); this.renderHome(); };
     const row = document.createElement('div'); row.className = 'btn-row'; row.style.marginTop = '12px';
     const only = document.createElement('button'); only.className = 'btn btn-ghost small'; only.textContent = t('train_only');
     only.onclick = ()=>Session.start({onlyTrack:key});

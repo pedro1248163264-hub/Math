@@ -104,6 +104,7 @@ const Store = {
       tr.rank = U.clamp(Math.round(+t.rank)||0, 0, RANK_MAX);
       tr.placed = !!t.placed; tr.testReady = !!t.testReady; tr.done = !!t.done;
       tr.reinforce = t.reinforce ? 1 : 0;
+      tr.offTopics = Engine.normalizeOffTopics(key, t.offTopics);
       tr.stars = {};
       if(t.stars && typeof t.stars==='object') Object.keys(t.stars).forEach(l=>{ const v=+t.stars[l]; if(+l>=1 && +l<=n && v>=1) tr.stars[l] = Math.min(3, Math.round(v)); });
       if(t.climb && typeof t.climb==='object'){
@@ -119,14 +120,9 @@ const Store = {
       ['patternWeights','digitWeights','patternErrorStreak','hotPairs','bestMedian'].forEach(f=>{
         tr[f] = (t[f] && typeof t[f]==='object') ? t[f] : {};
       });
-      // Trilha ganhou levels novos depois de concluída: quem "terminou" sem ter passado o último level
-      // volta ao primeiro level ainda sem estrela (as estrelas já conquistadas ficam).
-      if(tr.done && !(tr.stars[n]>=1)){
-        tr.done = false; tr.rank = 0; tr.testReady = false; tr.xp = 0; tr.m = M_START;
-        let first = 1; while(first<n && tr.stars[first]>=1) first++;
-        tr.level = first;
-      }
-      if(tr.done && tr.level!==n) tr.level = n;
+      // Filtro de sub-tipos + levels novos: reabre quem "terminou" sem passar algum level ligado,
+      // move o level atual para o sub-tipo ligado mais próximo e cancela subida de level desligado.
+      Engine.reconcileTrack(tr);
       out.tracks[key] = tr;
     });
 
