@@ -10,7 +10,7 @@
 /* ---------- 5. STORAGE LOCAL (localStorage, tudo offline) ---------- */
 const DB_KEY = 'calcrapido_db_v3';
 const OLD_DB_KEY = 'calcrapido_db_v2';   // formato anterior (famílias de cálculo) — só migramos histórico e ajustes
-const SETTINGS_VERSION = 6;
+const SETTINGS_VERSION = 7;
 // Ajustes do formato antigo que continuam valendo no novo.
 const CARRIED_SETTINGS = ['appLang','theme','fontScale','tts','hideDuringTts','voiceRate','voiceLang',
   'vibration','sounds','gapMs','correctAnswerShowMs','confirmBeforeAccept','stopClockOnFirstKey','focusMode','masteryFlash'];
@@ -20,7 +20,7 @@ const Store = {
   defaults(){
     return {
       settings:{
-        appLang:'pt', theme:'dark', fontScale:1,
+        appLang:'pt', theme:'dark', visualTheme:'classic', fontScale:1,
         tts:false, hideDuringTts:false, voiceRate:1.0, voiceLang:'pt-BR',
         vibration:true, sounds:true,
         gapMs:400, correctAnswerShowMs:900,
@@ -64,6 +64,7 @@ const Store = {
     const s = out.settings;
     if(!['pt','en'].includes(s.appLang)) s.appLang = 'pt';
     if(!['dark','light','auto'].includes(s.theme)) s.theme = 'dark';
+    if(!['classic','minimal'].includes(s.visualTheme)) s.visualTheme = 'classic';
     if(!['pt-BR','en-US'].includes(s.voiceLang)) s.voiceLang = 'pt-BR';
     s.fontScale = [0.9,1,1.15].includes(+s.fontScale) ? +s.fontScale : 1;
     if(!GOAL_MODES.includes(s.goalMode)) s.goalMode = 'count';

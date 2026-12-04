@@ -16,6 +16,7 @@ const UI = {
   overlayAction:null,    // ação do botão principal do overlay visível (Enter também a dispara)
   keypadMode:null,
   pulseHistory:[],
+  openSettingsSections:new Set(),
 
   init(){
     applyI18N();
@@ -68,7 +69,10 @@ const UI = {
         if(target==='home') this.renderHome();
         if(target==='tracks') this.renderTracks();
         if(target==='stats') this.renderStats();
-        if(target==='settings') this.buildAppSettings();
+        if(target==='settings'){
+          this.openSettingsSections.clear();
+          this.buildAppSettings();
+        }
         this.setTab(target);
       };
     });
@@ -867,10 +871,36 @@ const UI = {
     const root = $('appSettingsList'), s = Store.data.settings;
     root.innerHTML = '';
     let box;
-    const section = title=>{
-      const titleEl = document.createElement('div'); titleEl.className = 'settings-section-title'; titleEl.textContent = title;
-      const card = document.createElement('div'); card.className = 'card'; card.style.padding = '0 18px';
-      root.appendChild(titleEl); root.appendChild(card); box = card;
+    const section = (key, title)=>{
+      const card = document.createElement('section');
+      const isOpen = this.openSettingsSections.has(key);
+      card.className = 'settings-accordion card'+(isOpen?' open':'');
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'settings-accordion-trigger';
+      trigger.setAttribute('aria-expanded', String(isOpen));
+      trigger.setAttribute('aria-controls', 'settings-panel-'+key);
+      trigger.innerHTML = `<span>${esc(title)}</span><svg class="settings-accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`;
+
+      const panel = document.createElement('div');
+      panel.id = 'settings-panel-'+key;
+      panel.className = 'settings-accordion-panel';
+      const content = document.createElement('div');
+      content.className = 'settings-accordion-content';
+      panel.appendChild(content);
+
+      trigger.onclick = ()=>{
+        const open = card.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(open));
+        if(open) this.openSettingsSections.add(key);
+        else this.openSettingsSections.delete(key);
+      };
+
+      card.appendChild(trigger);
+      card.appendChild(panel);
+      root.appendChild(card);
+      box = content;
     };
     const addSwitch = (label, sub, key, onChange)=>this.makeSwitchRow(box, key, label, sub, onChange);
     const addRange = (label, sub, key, min, max, step, fmt)=>{
@@ -903,7 +933,7 @@ const UI = {
       row.appendChild(seg); box.appendChild(row);
     };
 
-    section(t('section_goals'));
+    section('goals', t('section_goals'));
     addSeg(t('daily_goal'), t('daily_goal_sub'), 'goalMode', [{v:'count',l:t('goal_mode_count')},{v:'time',l:t('goal_mode_time')}], ()=>{ this.buildAppSettings(); this.renderHome(); });
     {
       // Valor da meta: atalhos sugeridos + campo livre (qualquer número).
@@ -933,14 +963,15 @@ const UI = {
     addSeg(t('order_mode'), t('order_mode_sub'), 'orderMode', [{v:'mixed',l:t('order_mixed')},{v:'block',l:t('order_block')}]);
     addSeg(t('challenge'), t('challenge_sub'), 'challenge', [{v:'gentle',l:t('challenge_gentle')},{v:'balanced',l:t('challenge_balanced')},{v:'intense',l:t('challenge_intense')}]);
 
-    section(t('section_appearance'));
+    section('appearance', t('section_appearance'));
+    addSeg(t('visual_theme'), '', 'visualTheme', [{v:'classic',l:t('visual_theme_classic')},{v:'minimal',l:t('visual_theme_minimal')}], ()=>this.applyTheme());
     addSeg(t('app_language'), '', 'appLang', [{v:'pt',l:'PT'},{v:'en',l:'EN'}], ()=>{
       applyI18N(); this.buildKeypad(); this.buildAppSettings(); this.renderHome(); this.renderTracks(); this.renderStats();
     });
     addSelect(t('theme'), 'theme', [{v:'dark',l:t('theme_dark')},{v:'light',l:t('theme_light')},{v:'auto',l:t('theme_auto')}], ()=>this.applyTheme());
     addSeg(t('font_size'), '', 'fontScale', [{v:'0.9',l:'P'},{v:'1',l:'M'},{v:'1.15',l:'G'}], v=>{ document.documentElement.style.setProperty('--font-scale', v); s.fontScale = +v; });
 
-    section(t('section_audio'));
+    section('audio', t('section_audio'));
     addSwitch(t('vibration'), Haptics.supported()?t('vibration_sub'):t('vibration_unsupported'), 'vibration');
     addSwitch(t('sounds'), t('sounds_sub'), 'sounds');
     addSwitch(t('tts_label'), TTS.supported()?t('tts_sub'):t('tts_unsupported'), 'tts');
@@ -958,7 +989,7 @@ const UI = {
     addRange(t('voice_speed'), t('voice_speed_sub'), 'voiceRate', 0.5, 2.0, 0.1, v=>(+v).toFixed(1)+'x');
     addSelect(t('voice_lang'), 'voiceLang', [{v:'pt-BR',l:'Português (BR)'},{v:'en-US',l:'English (US)'}]);
 
-    section(t('section_training'));
+    section('training', t('section_training'));
     addSwitch(t('confirm_before_accept'), t('confirm_before_accept_sub'), 'confirmBeforeAccept');
     addSwitch(t('stop_clock'), t('stop_clock_sub'), 'stopClockOnFirstKey');
     addSwitch(t('warmup'), t('warmup_sub'), 'warmupEnabled', ()=>this.buildAppSettings());
@@ -986,7 +1017,7 @@ const UI = {
     addRange(t('gap_time'), t('gap_time_sub'), 'gapMs', 100, 1200, 50, v=>v+' ms');
     addRange(t('correct_show'), t('correct_show_sub'), 'correctAnswerShowMs', 500, 2000, 50, v=>v+' ms');
 
-    section(t('section_data'));
+    section('data', t('section_data'));
     addSwitch(t('export_reminder'), t('export_reminder_sub'), 'exportReminder', ()=>{ this.buildAppSettings(); this.renderExportNotice(); });
     if(s.exportReminder){
       const re = document.createElement('div'); re.className = 'row'; re.style.flexDirection = 'column'; re.style.alignItems = 'stretch';
@@ -1027,10 +1058,12 @@ const UI = {
   },
   applyTheme(){
     const s = Store.data.settings;
-    let theme = s.theme;
+    const visualTheme = s.visualTheme==='minimal' ? 'minimal' : 'classic';
+    let theme = visualTheme==='minimal' ? 'dark' : s.theme;
     if(theme==='auto') theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', theme);
-    document.querySelector('meta[name=theme-color]').setAttribute('content', theme==='dark' ? '#0F172A' : '#F4F6FB');
+    document.documentElement.setAttribute('data-visual-theme', visualTheme);
+    document.querySelector('meta[name=theme-color]').setAttribute('content', visualTheme==='minimal' ? '#101013' : theme==='dark' ? '#0F172A' : '#F4F6FB');
   },
 
   /* ===================== CONFETE ===================== */
