@@ -892,6 +892,45 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   const n = Store.normalize({settings:{flashTracks:['soma','porcentagem','x']}}); ok(n.settings.flashTracks.length===1 && n.settings.flashTracks[0]==='soma', 'flashTracks inválidas são saneadas');
   ok(Store.normalize({}).settings.flashTracks.length===4, 'padrão: as 4 operações');
 }
+// 3i4. aquecimento configurável: ligar/desligar e quantas contas por tipo/trilha
+{
+  freshStore(); placeAll(4, 0.5);
+  ok(Store.data.settings.warmupEnabled===true && Store.data.settings.warmupItems===WARMUP_ITEMS, 'padrão: aquecimento ligado com '+WARMUP_ITEMS+' por tipo');
+  ok(Engine.warmupItems()===WARMUP_ITEMS, 'Engine.warmupItems segue o padrão');
+  // desligado: nenhuma conta de aquecimento em nenhum modo
+  Store.data.settings.warmupEnabled = false;
+  ok(Engine.warmupItems()===0, 'aquecimento desligado = 0 contas');
+  let mix = Engine.planRound({size:24})[0];
+  ok(mix.parts.every(p=>p.warmup===0 && p.count===8), 'desligado: rodada alternada sem aquecimento (8 por tipo)');
+  Store.data.settings.orderMode = 'block';
+  let plan = Engine.planRound({size:24});
+  ok(plan.filter(b=>b.kind==='practice').every(b=>b.warmup===0), 'desligado: rodada em blocos sem aquecimento');
+  // 1 por tipo: 3 tipos ativos no modo alternado = 3 contas de aquecimento
+  Store.data.settings.warmupEnabled = true; Store.data.settings.warmupItems = 1; Store.data.settings.orderMode = 'mixed';
+  mix = Engine.planRound({size:24})[0];
+  ok(mix.parts.every(p=>p.warmup===1 && p.count===9), '1 conta de aquecimento por tipo');
+  ok(mix.parts.reduce((a,p)=>a+p.warmup,0)===3, '3 tipos × 1 = 3 contas de aquecimento na rodada');
+  let levels = [];
+  runBlock(mix, it=>{ if(it.isWarmup) levels.push(it.level); return {correct:true, ms:it.goalMs}; });
+  ok(levels.length===3 && levels.every(l=>l===3), 'aquecimento usa um level abaixo (Nv 4 → Nv 3)');
+  // 2 por tipo: 3 tipos = 6 contas de aquecimento
+  Store.data.settings.warmupItems = 2;
+  mix = Engine.planRound({size:24})[0];
+  ok(mix.parts.every(p=>p.warmup===2 && p.count===10), '2 contas de aquecimento por tipo');
+  ok(mix.parts.reduce((a,p)=>a+p.warmup,0)===6, '3 tipos × 2 = 6 contas de aquecimento na rodada');
+  // em blocos: só o 1º bloco de cada trilha ganha aquecimento, na quantidade escolhida
+  Store.data.settings.orderMode = 'block';
+  plan = Engine.planRound({size:24});
+  const seenW = {};
+  plan.filter(b=>b.kind==='practice').forEach(b=>{
+    if(seenW[b.track]) ok(b.warmup===0, 'blocos: aquecimento só no 1º bloco da trilha');
+    else { seenW[b.track] = true; ok(b.warmup===2, 'blocos: 1º bloco da trilha tem 2 contas de aquecimento'); }
+  });
+  // limites do ajuste são saneados
+  ok(Store.normalize({settings:{warmupItems:99}}).settings.warmupItems===WARMUP_ITEMS_MAX, 'warmupItems acima do máximo é limitado');
+  ok(Store.normalize({settings:{warmupItems:'x'}}).settings.warmupItems===WARMUP_ITEMS, 'warmupItems inválido volta ao padrão');
+  ok(Store.normalize({settings:{warmupEnabled:false}}).settings.warmupEnabled===false, 'warmupEnabled desligado é mantido');
+}
 // 3j. reforço suave: patinar com m no mínimo faz o próximo bloco rodar um level abaixo (sem perder level)
 {
   freshStore(); placeAll(4, 0.1);

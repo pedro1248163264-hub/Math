@@ -218,6 +218,14 @@ const Engine = {
   /* ----- planejamento da rodada ----- */
   roundSize(){ return ROUND_SIZES[Store.data.settings.roundSize] || ROUND_SIZES.normal; },
   orderMode(){ return ORDER_MODES.includes(Store.data.settings.orderMode) ? Store.data.settings.orderMode : 'mixed'; },
+  // Aquecimento: quantas contas fáceis (um level abaixo) abrem o 1º bloco de cada trilha na rodada.
+  // 0 = desligado. Vale por trilha/tipo, então N tipos ativos na rodada somam N × este valor.
+  warmupItems(){
+    const s = Store.data.settings;
+    if(!s.warmupEnabled) return 0;
+    const n = Math.round(+s.warmupItems);
+    return Number.isFinite(n) ? U.clamp(n, WARMUP_ITEMS_MIN, WARMUP_ITEMS_MAX) : WARMUP_ITEMS;
+  },
   // Escolha ponderada da próxima trilha (entre BLOCOS): favorece trilhas mais fracas e há mais
   // tempo sem treino; nunca repete a anterior (se houver outra) e desestimula repetir na rodada.
   pickTrack(keys, prev, used){
@@ -259,11 +267,12 @@ const Engine = {
     const mixN = Math.min(MIX_TRACKS, placed.length, Math.floor((size-total)/MIX_MIN_PER_TRACK));
     if(this.orderMode()==='mixed' && mixN>=2){
       const remaining = size-total, pool = placed.slice(), chosen = [];
+      const warmN = this.warmupItems();
       while(chosen.length<mixN){ const k = this.pickTrack(pool, null, {}); chosen.push(k); pool.splice(pool.indexOf(k), 1); }
       const parts = chosen.map((key, i)=>{
         const tr = this.track(key), reinforce = !!tr.reinforce && tr.level>1 && !tr.climb;
         const level = reinforce ? tr.level-1 : tr.level;
-        const warmup = (!reinforce && level>1) ? WARMUP_ITEMS : 0;
+        const warmup = (!reinforce && level>1) ? warmN : 0;
         const len = Math.floor(remaining/mixN) + (i<remaining%mixN ? 1 : 0);
         return {track:key, level, count:len+warmup, warmup, reinforce};
       });
@@ -276,7 +285,7 @@ const Engine = {
       let len = remaining<=BLOCK_MAX+2 ? Math.max(remaining, 5) : rr(BLOCK_MIN, BLOCK_MAX);
       const reinforce = !!tr.reinforce && tr.level>1 && !tr.climb;
       const level = reinforce ? tr.level-1 : tr.level;
-      const warmup = (!used[key] && !reinforce && level>1) ? WARMUP_ITEMS : 0;
+      const warmup = (!used[key] && !reinforce && level>1) ? this.warmupItems() : 0;
       blocks.push({kind:'practice', track:key, level, count:len+warmup, warmup, reinforce});
       total += len; prev = key; used[key] = (used[key]||0)+1;
     }

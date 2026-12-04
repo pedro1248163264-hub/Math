@@ -27,6 +27,8 @@ const Store = {
         confirmBeforeAccept:true, stopClockOnFirstKey:true,
         focusMode:false, masteryFlash:true,
         flashTracks:[...FLASH_TRACKS],  // trilhas onde o aquecimento relâmpago pode esconder a conta
+        warmupEnabled:true,             // aquecimento: contas fáceis (um level abaixo) no início da trilha
+        warmupItems:WARMUP_ITEMS,       // quantas contas de aquecimento por trilha/tipo
         goalMode:'count',               // count (por contas) | time (por tempo treinado no dia)
         dailyGoal:DEFAULT_DAILY_GOAL,   // meta em contas por dia (qualquer inteiro 1..DAILY_GOAL_MAX)
         dailyGoalMinutes:DEFAULT_DAILY_GOAL_MINUTES,   // meta em minutos por dia
@@ -75,9 +77,11 @@ const Store = {
     if(!CHALLENGE_LEVELS[s.challenge]) s.challenge = 'balanced';
     s.activeTracks = Array.isArray(s.activeTracks) ? s.activeTracks.filter(k=>TRACKS[k]) : [];
     if(!s.activeTracks.length) s.activeTracks = [...DEFAULT_ACTIVE_TRACKS];
-    ['tts','hideDuringTts','vibration','sounds','confirmBeforeAccept','stopClockOnFirstKey','focusMode','masteryFlash','exportReminder']
+    ['tts','hideDuringTts','vibration','sounds','confirmBeforeAccept','stopClockOnFirstKey','focusMode','masteryFlash','exportReminder','warmupEnabled']
       .forEach(k=>{ s[k] = !!s[k]; });
     s.flashTracks = Array.isArray(s.flashTracks) ? s.flashTracks.filter(k=>FLASH_TRACKS.includes(k)) : [...FLASH_TRACKS];
+    const wu = Math.round(+s.warmupItems);
+    s.warmupItems = Number.isFinite(wu) ? U.clamp(wu, WARMUP_ITEMS_MIN, WARMUP_ITEMS_MAX) : WARMUP_ITEMS;
     s.gapMs = U.clamp(Math.round(+s.gapMs)||base.gapMs, 100, 1200);
     s.correctAnswerShowMs = U.clamp(Math.round(+s.correctAnswerShowMs)||base.correctAnswerShowMs, 500, 2000);
     s.voiceRate = U.clamp(+s.voiceRate||1, 0.5, 2);

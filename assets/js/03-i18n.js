@@ -88,6 +88,8 @@ const I18N = {
     stop_clock:'Parar cronômetro ao digitar', stop_clock_sub:'Conta só o tempo de raciocínio — não o tempo gasto digitando a resposta',
     confirm_before_accept:'Confirmar resposta antes de aceitar', confirm_before_accept_sub:'Ligado: você sempre toca em ✓ (ou Enter) para confirmar. Desligado: a resposta é aceita automaticamente assim que os dígitos são digitados.',
     mastery_flash:'Aquecimento relâmpago', mastery_flash_sub:'Só nas 4 operações básicas (você escolhe quais): nas contas de aquecimento (level já conquistado) o enunciado some depois de 1,5s — força manter os números de cabeça. Você é avisado antes.',
+    warmup:'Aquecimento', warmup_sub:'Contas mais fáceis (um level abaixo) no início de cada tipo/trilha. Rende metade do XP e não mexe na adaptação.',
+    warmup_count:'Contas de aquecimento por tipo', warmup_count_sub:'Quantas contas fáceis abrem cada trilha. O total da rodada é esse valor × o número de tipos ativos.',
     voice_speed:'Velocidade da voz', voice_speed_sub:'Taxa da leitura por Text-to-Speech', voice_lang:'Idioma da voz',
     gap_time:'Tempo entre contas', gap_time_sub:'Pausa após cada resposta',
     correct_show:'Exibição da resposta correta', correct_show_sub:'Quanto tempo mostrar o acerto',
@@ -117,7 +119,7 @@ const I18N = {
     export_notice_copy:'Copiar para IA', export_notice_skip:'Depois',
     export_reminder:'Aviso para exportar à IA', export_reminder_sub:'Mostra um lembrete na tela inicial depois de X contas',
     export_every:'Avisar a cada (contas)', export_progress:'{n} de {x} contas desde a última exportação para IA (copiar ou MD ↓ zera)',
-    flash_notice:'⚡ Aquecimento relâmpago ativo: as {n} primeiras contas somem após {s} s. Guarde os números de cabeça!',
+    flash_notice:'⚡ Aquecimento relâmpago ativo: as {n} contas de aquecimento de cada tipo somem após {s} s. Guarde os números de cabeça!',
     sum_bonus:'+{n} XP de bônus por concluir a rodada', daily_chart:'Contas por dia', evolution_target:'Evolução — dentro da meta', best_day_streak:'Melhor sequência de dias'
   },
   en:{
@@ -193,6 +195,8 @@ const I18N = {
     stop_clock:'Stop clock when typing starts', stop_clock_sub:'Counts only thinking time — not the time spent typing the answer',
     confirm_before_accept:'Confirm answer before accepting', confirm_before_accept_sub:'On: you always tap ✓ (or Enter) to confirm. Off: the answer is accepted automatically as soon as the digits are typed.',
     mastery_flash:'Flash warm-up', mastery_flash_sub:'Basic operations only (you choose which): in warm-up problems (an already-conquered level) the problem disappears after 1.5s — forces you to hold the numbers in your head. You get a heads-up first.',
+    warmup:'Warm-up', warmup_sub:'Easier problems (one level below) at the start of each type/track. Earns half the XP and does not affect adaptation.',
+    warmup_count:'Warm-up problems per type', warmup_count_sub:'How many easy problems open each track. The round total is this value × the number of active types.',
     voice_speed:'Voice speed', voice_speed_sub:'Text-to-Speech reading rate', voice_lang:'Voice language',
     gap_time:'Time between problems', gap_time_sub:'Pause after each answer',
     correct_show:'Correct answer display time', correct_show_sub:'How long to show the correct answer',
@@ -221,7 +225,7 @@ const I18N = {
     export_notice_copy:'Copy for AI', export_notice_skip:'Later',
     export_reminder:'Export-to-AI reminder', export_reminder_sub:'Shows a reminder on the home screen after X problems',
     export_every:'Remind every (problems)', export_progress:'{n} of {x} problems since the last AI export (Copy or MD ↓ resets it)',
-    flash_notice:'⚡ Flash warm-up is on: the first {n} problems disappear after {s} s. Hold the numbers in your head!',
+    flash_notice:'⚡ Flash warm-up is on: the {n} warm-up problems of each type disappear after {s} s. Hold the numbers in your head!',
     sum_bonus:'+{n} XP bonus for finishing the round', daily_chart:'Problems per day', evolution_target:'Evolution — on target', best_day_streak:'Best day streak'
   }
 };

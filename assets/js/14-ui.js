@@ -371,7 +371,7 @@ const UI = {
       tip.classList.remove('hidden');
     } else tip.classList.add('hidden');
     const fl = $('ovFlash');
-    if(info.flashNotice){ fl.textContent = tf('flash_notice',{n:WARMUP_ITEMS, s:U.fmtNum(MASTERY_FLASH_MS/1000)}); fl.classList.remove('hidden'); } else fl.classList.add('hidden');
+    if(info.flashNotice){ fl.textContent = tf('flash_notice',{n:Engine.warmupItems(), s:U.fmtNum(MASTERY_FLASH_MS/1000)}); fl.classList.remove('hidden'); } else fl.classList.add('hidden');
     $('ovGo').textContent = t('go');
     const go = ()=>{ ov.classList.add('hidden'); this.overlayAction = null; if(onGo) onGo(); };
     $('ovGo').onclick = go;
@@ -961,6 +961,10 @@ const UI = {
     section(t('section_training'));
     addSwitch(t('confirm_before_accept'), t('confirm_before_accept_sub'), 'confirmBeforeAccept');
     addSwitch(t('stop_clock'), t('stop_clock_sub'), 'stopClockOnFirstKey');
+    addSwitch(t('warmup'), t('warmup_sub'), 'warmupEnabled', ()=>this.buildAppSettings());
+    if(s.warmupEnabled){
+      addRange(t('warmup_count'), t('warmup_count_sub'), 'warmupItems', WARMUP_ITEMS_MIN, WARMUP_ITEMS_MAX, 1, v=>v+' '+t('items_word'));
+    }
     addSwitch(t('mastery_flash'), t('mastery_flash_sub'), 'masteryFlash', ()=>this.buildAppSettings());
     if(s.masteryFlash){
       const fr = document.createElement('div'); fr.className = 'row'; fr.style.flexDirection = 'column'; fr.style.alignItems = 'stretch';

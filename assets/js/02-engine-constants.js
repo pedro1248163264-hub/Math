@@ -119,7 +119,8 @@ const REINFORCE_M_RESET = 0.4;
    (é isso que acaba com "conta de 4 dígitos, depois de 2"). A mistura entre trilhas
    acontece entre blocos, não entre contas. */
 const BLOCK_MIN = 6, BLOCK_MAX = 8;
-const WARMUP_ITEMS = 3;          // primeiras contas do 1º bloco da trilha, um level abaixo
+const WARMUP_ITEMS = 3;          // padrão: primeiras contas do 1º bloco da trilha, um level abaixo
+const WARMUP_ITEMS_MIN = 1, WARMUP_ITEMS_MAX = 8;   // faixa do ajuste "contas de aquecimento por tipo"
 const WARMUP_M = 0.7;
 const ROUND_SIZES = { short:16, normal:24, long:40 };
 const MAX_TESTS_PER_ROUND = 2;
