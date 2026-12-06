@@ -946,7 +946,7 @@ function unitAreaVolume(m){
 function unitSpeed(m){
   // km/h → m/s: escolhe um km/h "redondo" cujo resultado em m/s é exato (18 → 5, 72 → 20).
   if(Math.random()<0.5) return unitItemFromAnswer('speed','km/h','m/s', U.choice([18,36,45,54,72,90,108,126])/3.6);
-  return unitItemFromAnswer('speed','m/s','km/h', U.choice([5,10,12.5,15,20,25,30,35]));
+  return unitItemFromValue('speed','m/s','km/h', U.choice([5,10,12.5,15,20,25,30,35]));
 }
 
 /* ---------- as trilhas ---------- */
