@@ -20,7 +20,7 @@ const Store = {
   defaults(){
     return {
       settings:{
-        appLang:'pt', theme:'dark', visualTheme:'classic', fontScale:1,
+        appLang:'pt', theme:'dark', visualTheme:'minimal', fontScale:1,
         tts:false, hideDuringTts:false, voiceRate:1.0, voiceLang:'pt-BR',
         vibration:true, sounds:true,
         gapMs:400, correctAnswerShowMs:900,
@@ -64,7 +64,7 @@ const Store = {
     const s = out.settings;
     if(!['pt','en'].includes(s.appLang)) s.appLang = 'pt';
     if(!['dark','light','auto'].includes(s.theme)) s.theme = 'dark';
-    if(!['classic','minimal'].includes(s.visualTheme)) s.visualTheme = 'classic';
+    if(!['classic','minimal'].includes(s.visualTheme)) s.visualTheme = 'minimal';
     if(!['pt-BR','en-US'].includes(s.voiceLang)) s.voiceLang = 'pt-BR';
     s.fontScale = [0.9,1,1.15].includes(+s.fontScale) ? +s.fontScale : 1;
     if(!GOAL_MODES.includes(s.goalMode)) s.goalMode = 'count';
