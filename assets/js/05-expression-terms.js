@@ -18,6 +18,8 @@ function fmtCoefTerm(coef){
   return `${sign}${abs===1?'':abs}x`;
 }
 function termInt(v){ return {kind:'int', value:v, text:String(v)}; }
+// Decimal exato (vírgula/ponto conforme o idioma do app): usado nas trilhas Base 10 e Unidades.
+function termDecimal(v){ return {kind:'decimal', value:v, text:U.fmtNum(v)}; }
 function termPower(base, exp){
   return {kind:'power', value:Math.pow(base,exp), text:`${base<0?'(−'+(-base)+')':base}${toSup(exp)}`, base, exp};
 }

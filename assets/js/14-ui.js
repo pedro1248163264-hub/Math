@@ -463,7 +463,7 @@ const UI = {
     if(window.PointerEvent) btn.addEventListener('pointerdown', e=>{ e.preventDefault(); handler(); });
     else btn.addEventListener('click', handler);
   },
-  keypadModeFor(item){ return item.answerFrac ? 'fraction' : item.op==='fracao_comparacao' ? 'comparison' : 'numeric'; },
+  keypadModeFor(item){ return item.answerFrac ? 'fraction' : isCompareItem(item) ? 'comparison' : 'numeric'; },
   setKeypadMode(mode){
     if(this.keypadMode===mode) return;
     this.keypadMode = mode;
@@ -555,6 +555,7 @@ const UI = {
   },
   mathTerm(term){
     if(term.kind==='fraction') return this.mathFraction(this.mathSpan(String(term.num)), this.mathSpan(String(term.den)));
+    if(term.kind==='decimal') return this.mathSpan(U.fmtNum(term.value));
     if(term.kind==='radical'){
       const root = document.createElement('span');
       root.className = 'math-radical';
@@ -566,11 +567,32 @@ const UI = {
       power.className = 'math-power';
       const base = term.base<0 ? `(−${Math.abs(term.base)})` : String(term.base);
       const exponent = document.createElement('sup');
-      exponent.textContent = String(term.exp);
+      exponent.textContent = term.exp<0 ? `−${Math.abs(term.exp)}` : String(term.exp);
       power.append(this.mathSpan(base), exponent);
       return power;
     }
     return this.mathSpan(term.value<0 ? `(−${Math.abs(term.value)})` : String(term.value));
+  },
+  // "10ⁿ" com expoente em sobrescrito (Base 10 / notação científica).
+  mathPowerTen(exp){
+    const wrap = document.createElement('span');
+    wrap.className = 'math-power';
+    const sup = document.createElement('sup');
+    sup.textContent = typeof exp==='number' && exp<0 ? `−${Math.abs(exp)}` : String(exp);
+    wrap.append(this.mathSpan('10'), sup);
+    return wrap;
+  },
+  // Operando de uma comparação: fração vertical, potência ou texto pronto (ex.: "30% de 80").
+  cmpOperand(op){
+    const frag = document.createDocumentFragment();
+    if(op.frac) frag.append(this.mathFraction(this.mathSpan(String(op.frac.n)), this.mathSpan(String(op.frac.d))));
+    else if(op.power) frag.append(this.mathTerm({kind:'power', base:op.power.base, exp:op.power.exp}));
+    else if(op.fracOf){
+      frag.append(this.mathFraction(this.mathSpan(String(op.fracOf.n)), this.mathSpan(String(op.fracOf.d))),
+        this.mathSpan(' '+t('frac_of')+' '), this.mathSpan(String(op.fracOf.total)));
+    }
+    else frag.append(this.mathSpan(op.texto));
+    return frag;
   },
   // Expressão com grupos: o formato do símbolo ( ) [ ] { } vem do nível de aninhamento (groupKind).
   // Mesma cor/peso para os três — são o mesmo símbolo, só muda o formato.
@@ -650,6 +672,36 @@ const UI = {
       eqEl.append(row);
       return;
     }
+    if(item.op==='comparacao'){
+      const row = document.createElement('div');
+      row.className = 'math-row math-compare';
+      row.append(this.cmpOperand(item.left), this.mathSpan('?', 'math-compare-gap'), this.cmpOperand(item.right));
+      eqEl.append(row);
+      return;
+    }
+    if(item.op==='base10'){
+      const line = document.createElement('div');
+      line.className = 'math-equation-line';
+      const times = this.mathSpan(' × ', 'math-operator'), eq = this.mathSpan(' = ', 'math-operator');
+      if(item.mode==='coef'){
+        line.append(this.mathSpan('?'), times, this.mathPowerTen(item.exp), eq, this.mathSpan(U.fmtNum(item.value)));
+      } else if(item.mode==='product'){
+        line.append(this.mathSpan('('), this.mathSpan(String(item.coefA)), times, this.mathPowerTen(item.expA), this.mathSpan(')'),
+          times, this.mathSpan('('), this.mathSpan(String(item.coefB)), times, this.mathPowerTen(item.expB), this.mathSpan(')'),
+          eq, this.mathSpan(String(item.coef)), times, this.mathPowerTen('?'));
+      } else {
+        line.append(this.mathSpan(U.fmtNum(item.value)), eq, this.mathSpan(U.fmtNum(item.coef)), times, this.mathPowerTen('?'));
+      }
+      eqEl.append(line);
+      return;
+    }
+    if(item.op==='unidade'){
+      const row = document.createElement('div');
+      row.className = 'math-row';
+      row.append(this.mathSpan(`${U.fmtNum(item.value)} ${item.from}`), this.mathSpan(' = ', 'math-operator'), this.mathSpan(`? ${item.to}`));
+      eqEl.append(row);
+      return;
+    }
     const row = document.createElement('div');
     row.className = 'math-row';
     if(item.tree){
@@ -719,7 +771,7 @@ const UI = {
     $('feedbackHint').textContent = '';
   },
   showCorrectAnswer(item){
-    const isCmp = item && item.op==='fracao_comparacao';
+    const isCmp = isCompareItem(item);
     const value = isCmp ? compareSymbolOf(item.answer) : fmtAnswer(item);
     $('feedbackAnswer').textContent = t('answer_label')+': '+value;
   },

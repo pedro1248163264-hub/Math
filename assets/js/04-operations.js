@@ -25,9 +25,12 @@ const OPS = {
   expressao_composta: {key:'expressao_composta', label:'Com grupos', label_en:'With groups', symbol:'[ ]'},
   fracao: {key:'fracao', label:'Fração', label_en:'Fraction', symbol:'/'},
   fracao_comparacao: {key:'fracao_comparacao', label:'Fração — comparação', label_en:'Fraction — comparison', symbol:'⇔'},
+  comparacao: {key:'comparacao', label:'Comparação', label_en:'Comparison', symbol:'?'},
   potencia: {key:'potencia', label:'Potência', label_en:'Power', symbol:'^'},
   radical: {key:'radical', label:'Radical', label_en:'Root', symbol:'√'},
-  equacao: {key:'equacao', label:'Equação', label_en:'Equation', symbol:'x'}
+  equacao: {key:'equacao', label:'Equação', label_en:'Equation', symbol:'x'},
+  base10: {key:'base10', label:'Base 10', label_en:'Base 10', symbol:'10ⁿ'},
+  unidade: {key:'unidade', label:'Unidades', label_en:'Units', symbol:'↔'}
 };
 
 // Aplica uma operação básica (pelas chaves de OPS) a dois operandos — usado pelos
@@ -46,6 +49,10 @@ function applyOp2(opKey, x, y){
 // (14-ui.js). O inverso só é seguro para itens de comparação (op checada antes).
 const COMPARE_SYMBOLS = {'<':-1, '=':0, '>':1};
 function compareSymbolOf(code){ return code<0 ? '<' : code>0 ? '>' : '='; }
+// Todo item que se responde com <, = ou > (comparação de frações antiga e a trilha Comparações).
+function isCompareItem(item){
+  return !!item && (item.op==='fracao_comparacao' || item.op==='comparacao');
+}
 // Resposta em fração simplificada ({n,d}, d=1 → inteiro): texto mostrado e conferência do que foi digitado ("3/4").
 function fmtAnswer(item){
   if(!item) return '';

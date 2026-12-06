@@ -19,7 +19,12 @@ const EXPR_WORDS = {
     simplify:'simplify', calcSimplify:'calculate and simplify'}
 };
 function speakTerm(term, w){
-  if(term.kind==='power') return `${term.base<0?w.subtracao+' '+Math.abs(term.base):term.base} ${w.pow} ${term.exp}`;
+  if(term.kind==='decimal') return spokenNum(term.value, w.lang);
+  if(term.kind==='power'){
+    const base = term.base<0 ? w.subtracao+' '+Math.abs(term.base) : term.base;
+    const exp = term.exp<0 ? w.subtracao+' '+Math.abs(term.exp) : term.exp;
+    return `${base} ${w.pow} ${exp}`;
+  }
   if(term.kind==='radical') return `${term.index===3?w.croot:w.root} ${term.radicand}`;
   if(term.kind==='fraction') return `${term.num} ${w.over} ${term.den}`;
   return term.value<0 ? `${w.subtracao} ${Math.abs(term.value)}` : `${term.value}`;
@@ -79,9 +84,24 @@ function spokenNum(n, voiceLang){
   const [intPart, decPart] = String(n).split('.');
   return `${intPart} ${sepWord} ${decPart}`;
 }
+// Nome falado de uma unidade de medida (o símbolo sozinho o TTS leria errado: "m/s", "m²").
+const UNIT_WORDS = {
+  mm:['milímetro','millimetre'], cm:['centímetro','centimetre'], dm:['decímetro','decimetre'],
+  m:['metro','metre'], dam:['decâmetro','decametre'], hm:['hectômetro','hectometre'], km:['quilômetro','kilometre'],
+  g:['grama','gram'], kg:['quilograma','kilogram'],
+  mL:['mililitro','millilitre'], L:['litro','litre'],
+  s:['segundo','second'], min:['minuto','minute'], h:['hora','hour'],
+  'cm²':['centímetro quadrado','square centimetre'], 'm²':['metro quadrado','square metre'],
+  'cm³':['centímetro cúbico','cubic centimetre'], 'm³':['metro cúbico','cubic metre'],
+  'm/s':['metro por segundo','metre per second'], 'km/h':['quilômetro por hora','kilometre per hour']
+};
+function unitWord(u, voiceLang){
+  const w = UNIT_WORDS[u];
+  return w ? (voiceLang==='en-US' ? w[1] : w[0]) : String(u);
+}
 function spokenPhrase(item, voiceLang){
   const a = spokenNum(item.a, voiceLang), b = spokenNum(item.b, voiceLang);
-  const w = EXPR_WORDS[voiceLang] || EXPR_WORDS['pt-BR'];
+  const w = Object.assign({}, EXPR_WORDS[voiceLang] || EXPR_WORDS['pt-BR'], {lang:voiceLang});
   // Inversão de baixa frequência (Reverse Path, Pilar 3): fala o exprText literal em vez de
   // a/b — senão a voz entregaria o número escondido lendo "a vezes b" na ordem normal.
   if(item.isReversePath && item.exprText){
@@ -97,6 +117,35 @@ function spokenPhrase(item, voiceLang){
   // revela a relação entre elas (a resposta É justamente <, > ou =).
   if(item.op==='fracao_comparacao'){
     return `${item.a} ${w.over} ${item.b} ${w.compare} ${item.c} ${w.over} ${item.d}`;
+  }
+  // Trilha Comparações: cada operando já traz uma fala pronta (porcentagem, potência, fração...).
+  if(item.op==='comparacao'){
+    const say = op=>{
+      if(!op) return '';
+      if(op.voice && typeof op.voice==='object') return op.voice[voiceLang] || op.voice['pt-BR'];
+      if(op.power) return `${op.power.base<0 ? w.subtracao+' '+Math.abs(op.power.base) : op.power.base} ${w.pow} ${op.power.exp}`;
+      if(op.frac) return `${op.frac.n} ${w.over} ${op.frac.d}`;
+      if(op.fracOf) return `${op.fracOf.n} ${w.over} ${op.fracOf.d} ${w.of} ${op.fracOf.total}`;
+      let t = op.texto || '';
+      if(voiceLang==='en-US') t = t.replace(/%/g,' percent').replace(/ de /g,' of ').replace(/−/g,' minus ').replace(/\+/g,' plus ').replace(/ ?/g,' ');
+      else t = t.replace(/%/g,' por cento');
+      return t;
+    };
+    return `${say(item.left)} ${w.compare} ${say(item.right)}`;
+  }
+  if(item.op==='base10'){
+    const val = spokenNum(item.value, voiceLang), coef = spokenNum(item.coef, voiceLang);
+    const pow = e=> e<0 ? `${w.pow} ${w.subtracao} ${Math.abs(e)}` : `${w.pow} ${e}`;
+    const unknownExp = voiceLang==='en-US' ? 'what exponent' : 'qual expoente';
+    const unknownCoef = voiceLang==='en-US' ? 'what coefficient' : 'qual coeficiente';
+    if(item.mode==='coef') return `${unknownCoef} ${w.multiplicacao} 10 ${pow(item.exp)} ${w.equals} ${val}`;
+    if(item.mode==='product') return `${w.open} ${spokenNum(item.coefA, voiceLang)} ${w.multiplicacao} 10 ${pow(item.expA)} ${w.close} ${w.multiplicacao} ${w.open} ${spokenNum(item.coefB, voiceLang)} ${w.multiplicacao} 10 ${pow(item.expB)} ${w.close} ${w.equals} ${coef} ${w.multiplicacao} 10 ${w.pow} ${unknownExp}`;
+    return `${val} ${w.equals} ${coef} ${w.multiplicacao} 10 ${w.pow} ${unknownExp}`;
+  }
+  if(item.op==='unidade'){
+    const v = spokenNum(item.value, voiceLang);
+    const ask = voiceLang==='en-US' ? 'equals how many' : 'é igual a quantos';
+    return `${v} ${unitWord(item.from, voiceLang)} ${ask} ${unitWord(item.to, voiceLang)}`;
   }
   if(item.op==='equacao') return speakEquation(item, w);
   if(item.features && item.features.fracOf) return `${item.a} ${w.over} ${item.b} ${w.of} ${item.c}`;

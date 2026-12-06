@@ -10,7 +10,8 @@
            level anterior, 1 ≈ começo do próximo) e tr é o estado da trilha (ou null).
    Dentro de um level, m só varia coisas SUAVES (tamanho dos números dentro da mesma
    quantidade de dígitos, presença de vai-um, quais porcentagens...), nunca o nº de dígitos.
-   Todos os geradores produzem respostas EXATAS (inteiras, ou decimais finitos de 1–2 casas).
+   Todos os geradores produzem respostas EXATAS (inteiras, ou decimais finitos de 1–2 casas;
+   nas trilhas Base 10 e Unidades, até 3 casas).
    Depende de: 01-utils.js, 02-engine-constants.js, 04-operations.js,
    05-expression-terms.js; usa Engine/Store só em tempo de execução.
    Usado por: 07-storage.js, 08-speed-engine.js, 09-feedback.js, 10-progress.js, 14-ui.js.
@@ -677,6 +678,277 @@ function eqParenBoth(m){
   return eqItemX(['3(x + 2)'], ['x + 12'], 3);
 }
 
+/* ---------- Comparações (trilha própria) ----------
+   Cada lado é um operando EXATO {texto, num, den}: fração (3/4 = 3/4), porcentagem
+   (35% = 35/100) ou potência (2⁵ = 32/1). A relação é decidida por multiplicação cruzada
+   de inteiros (num1 × den2 vs num2 × den1) — nunca por ponto flutuante. */
+function cmpOp(texto, num, den, extra){
+  return Object.assign({texto, num, den:den>0?den:1}, extra||{});
+}
+function cmpFrac(n, d){
+  return cmpOp(`${n}/${d}`, n, d, {frac:{n,d}, voice:`${n} sobre ${d}`});
+}
+function cmpPct(p){
+  return cmpOp(`${p}%`, p, 100, {voice:`${p} por cento`});
+}
+function cmpPctOf(p, base){
+  return cmpOp(`${p}% de ${base}`, p*base, 100, {voice:`${p} por cento de ${base}`});
+}
+function cmpDiscount(p, base){
+  return cmpOp(`${p}% off de ${base}`, base*(100-p), 100,
+    {voice:{'pt-BR':`${base} com ${p} por cento de desconto`, 'en-US':`${base} with ${p} percent off`}});
+}
+function cmpSuccessive(base, p1, p2){
+  return cmpOp(`${base} +${p1}% −${p2}%`, base*(100+p1)*(100-p2), 10000,
+    {voice:`${base} mais ${p1} por cento menos ${p2} por cento`});
+}
+function cmpPower(base, exp){
+  const value = Math.pow(base, exp);
+  return cmpOp(`${base<0?`(−${-base})`:base}${toSup(exp)}`, value, 1,
+    {power:{base, exp}, voice:`${base<0?`menos ${-base}`:base} elevado a ${exp}`});
+}
+function cmpFracOf(n, d, total){
+  return cmpOp(`${n}/${d} de ${total}`, n*total, d, {fracOf:{n,d,total}, voice:`${n} sobre ${d} de ${total}`});
+}
+function cmpPctOfPower(p, base, exp){
+  const val = Math.pow(base, exp);
+  return cmpOp(`${p}% de ${base}${toSup(exp)}`, p*val, 100,
+    {voice:`${p} por cento de ${base} elevado a ${exp}`});
+}
+function cmpItem(left, right, features){
+  const diff = left.num*right.den - right.num*left.den;
+  return {op:'comparacao', left, right, answer:Math.sign(diff),
+    exprText:`${left.texto} ? ${right.texto}`, features:features||{}};
+}
+function cmpSimplePct(m){
+  const ps = [10,20,25,50,75];
+  const p1 = U.choice(ps), b1 = pctExact(p1, 10*rr(2, mix(6,30,m)), 10);
+  // de vez em quando, o mesmo valor dos dois lados (treina o sinal de igual)
+  if(Math.random()<0.12) return cmpItem(cmpPctOf(p1,b1), cmpPctOf(p1,b1), {family:'pct'});
+  const p2 = U.choice(ps), b2 = pctExact(p2, 10*rr(2, mix(6,30,m)), 10);
+  return cmpItem(cmpPctOf(p1,b1), cmpPctOf(p2,b2), {family:'pct'});
+}
+function cmpDiscountPair(m){
+  const ps = [10,20,25,30,50];
+  const p1 = U.choice(ps), b1 = 10*rr(3, mix(6,36,m));
+  const p2 = U.choice(ps), b2 = 10*rr(3, mix(6,36,m));
+  return cmpItem(cmpDiscount(p1,b1), cmpDiscount(p2,b2), {family:'pct'});
+}
+function cmpSuccessivePair(m){
+  const ps = [5,10,20,25,30,50];
+  const base = 100*rr(1, mix(3,8,m));
+  const p1 = U.choice(ps), p2 = U.choice(ps);
+  return cmpItem(cmpSuccessive(base,p1,p2), cmpOp(String(base), base, 1, {voice:`${base}`}), {family:'pct'});
+}
+function cmpSameExp(m){
+  const exp = U.choice([2,2,3,4]);
+  const hi = exp===4 ? 6 : exp===3 ? 8 : 12;
+  const b1 = rr(2, mix(hi-2,hi,m)), b2 = rr(2, mix(hi-2,hi,m));
+  return cmpItem(cmpPower(b1,exp), cmpPower(b2,exp), {family:'pow'});
+}
+function cmpNearPowers(m){
+  const cases = [[2,5,5,2],[2,10,10,3],[3,4,4,3],[4,3,5,2],[2,8,4,4],[5,2,3,3],[2,9,8,3]];
+  const [b1,e1,b2,e2] = U.choice(cases);
+  return cmpItem(cmpPower(b1,e1), cmpPower(b2,e2), {family:'pow'});
+}
+function cmpSignedPowers(m){
+  const cases = [[-2,3,-3,2],[-3,2,-2,3],[-2,3,-2,2],[-4,2,-2,4],[-1,3,-1,2],[-3,3,-3,2],[-2,4,-4,2]];
+  const [b1,e1,b2,e2] = U.choice(cases);
+  return cmpItem(cmpPower(b1,e1), cmpPower(b2,e2), {family:'pow'});
+}
+function cmpFracPct(m){
+  const d = rr(2, mix(8,12,m)), n = rr(1, d-1);
+  const p = U.choice([10,20,25,30,35,40,50,60,75]);
+  if(Math.random()<0.15 && (n*100)%d===0){
+    const pe = n*100/d;
+    return cmpItem(cmpFrac(n,d), cmpPct(pe), {family:'mixed', kind:'equal'});
+  }
+  return cmpItem(cmpFrac(n,d), cmpPct(p), {family:'mixed'});
+}
+function cmpPowFracOf(m){
+  const base = rr(2,4), exp = rr(2,4), pv = Math.pow(base, exp);
+  const d = rr(2,6), n = rr(1, d-1);
+  const unit = Math.max(1, Math.round(pv/n));   // valor da fração fica perto da potência
+  const total = d*unit;
+  return cmpItem(cmpPower(base,exp), cmpFracOf(n,d,total), {family:'mixed'});
+}
+function cmpPctPow(m){
+  const b1 = rr(2,4), e1 = rr(2,4), b2 = rr(2,5), e2 = rr(2,3);
+  const p = U.choice([10,20,25,50,75]);
+  return cmpItem(cmpPctOfPower(p,b1,e1), cmpPower(b2,e2), {family:'mixed'});
+}
+
+/* ---------- Base 10 (trilha própria) ----------
+   L1–3 usam termos normais (inteiro/decimal × ou ÷ 10/100/1000). L4 em diante usam
+   potência de dez e, nos levels de equação, o `op:'base10'` com o modo em `mode`. */
+function decCount(v){
+  const s = String(Math.round(v*1e6)/1e6);
+  const i = s.indexOf('.');
+  return i<0 ? 0 : s.length-i-1;
+}
+function round6(v){ return Math.round(v*1e6)/1e6; }
+function b10Features(v){
+  const f = {base10:true}, dp = decCount(v);
+  if(dp>0) f.decimalPlaces = dp;
+  return f;
+}
+function b10MulInt(m){
+  const factor = U.choice([10,100,1000]);
+  const n = rr(2, factor>=1000 ? mix(4,20,m) : mix(6,40,m)), answer = n*factor;
+  return {op:'multiplicacao', terms:[termInt(n), termInt(factor)], ops:['multiplicacao'], answer,
+    exprText:`${n} × ${factor}`, features:{base10:true}};
+}
+function b10MulDec(m){
+  const factor = U.choice([10,100,1000]);
+  const dp = Math.random()<0.5 ? 1 : 2, sc = dp===1 ? 10 : 100;
+  let c; do{ c = rr(dp===1?11:101, dp===1?99:999); } while(c%10===0);
+  const coef = c/sc, answer = round6(c*factor/sc);
+  return {op:'multiplicacao', terms:[termDecimal(coef), termInt(factor)], ops:['multiplicacao'], answer,
+    exprText:`${U.fmtNum(coef)} × ${factor}`, features:b10Features(answer)};
+}
+function b10Div(m){
+  const factor = U.choice([10,100,1000]);
+  const dp = Math.random()<0.5 ? 1 : 2, sc = dp===1 ? 10 : 100;
+  let c; do{ c = rr(dp===1?11:101, dp===1?99:999); } while(c%10===0);
+  const answer = c/sc, value = round6(answer*factor);
+  return {op:'divisao', terms:[termDecimal(value), termInt(factor)], ops:['divisao'], answer,
+    exprText:`${U.fmtNum(value)} ÷ ${factor}`, features:b10Features(answer)};
+}
+function b10Pow(neg, m){
+  const coef = rr(2,9), exp = neg ? rr(1,3) : rr(2,4), factor = Math.pow(10, exp);
+  const answer = neg ? round6(coef/factor) : coef*factor;
+  return {op:'multiplicacao', terms:[termInt(coef), termPower(10, neg?-exp:exp)], ops:['multiplicacao'], answer,
+    exprText:`${coef} × 10${toSup(neg?-exp:exp)}`, features:b10Features(answer)};
+}
+function b10Exp(m){
+  const coef = rr(2,9), exp = rr(2,4), value = coef*Math.pow(10,exp);
+  return {op:'base10', mode:'exp', value, coef, answer:exp,
+    exprText:`${value} = ${coef} × 10?`, features:{base10:true}};
+}
+function b10Norm(m){
+  const exp = U.choice([-4,-3,-2,-1,2,3,4]);
+  let c; do{ c = rr(11,99); } while(c%10===0);
+  const coef = c/10, value = round6(coef*Math.pow(10,exp));
+  return {op:'base10', mode:'norm', value, coef, answer:exp,
+    exprText:`${U.fmtNum(value)} = ${U.fmtNum(coef)} × 10?`, features:{base10:true}};
+}
+function b10Coef(m){
+  const exp = rr(2,4);
+  let c; do{ c = rr(11,99); } while(c%10===0);
+  const coef = c/10, value = round6(coef*Math.pow(10,exp));
+  return {op:'base10', mode:'coef', value, exp, answer:coef,
+    exprText:`? × 10${toSup(exp)} = ${U.fmtNum(value)}`, features:{base10:true, decimalPlaces:1}};
+}
+function b10Product(m){
+  const coefA = rr(2,4), coefB = rr(2, Math.max(2, Math.floor(9/coefA)));
+  const expA = rr(1,3), expB = rr(1,3);
+  return {op:'base10', mode:'product', coefA, expA, coefB, expB, coef:coefA*coefB, answer:expA+expB,
+    exprText:`(${coefA} × 10${toSup(expA)}) × (${coefB} × 10${toSup(expB)}) = ${coefA*coefB} × 10?`,
+    features:{base10:true}};
+}
+
+/* ---------- Unidades (trilha própria) ----------
+   Conversões com fator exato; o gerador escolhe um valor "bonito" (ou a resposta, nos
+   levels com decimais) e o item guarda o fator usado, para conferência independente. */
+const UNIT_TABLES = {
+  length:{type:'length', units:{mm:1, cm:10, dm:100, m:1000, dam:10000, hm:100000, km:1000000}},
+  mass:{type:'mass', units:{g:1, kg:1000}},
+  capacity:{type:'capacity', units:{mL:1, L:1000}},
+  time:{type:'time', units:{s:1, min:60, h:3600}},
+  area:{type:'area', units:{'cm²':1, 'm²':10000}},
+  volume:{type:'volume', units:{'cm³':1, mL:1, L:1000, 'm³':1000000}},
+  speed:{type:'speed', units:{'m/s':1, 'km/h':5/18}}
+};
+function unitItemFromValue(tableKey, from, to, value){
+  const table = UNIT_TABLES[tableKey], factor = table.units[from]/table.units[to];
+  const answer = round6(value*factor), features = {}, dp = decCount(answer);
+  if(dp>0) features.decimalPlaces = dp;
+  return {op:'unidade', value, from, to, factor, unitType:table.type, answer,
+    exprText:`${U.fmtNum(value)} ${from} = ? ${to}`, features};
+}
+function unitItemFromAnswer(tableKey, from, to, answer){
+  const table = UNIT_TABLES[tableKey], factor = table.units[from]/table.units[to];
+  return unitItemFromValue(tableKey, from, to, round6(answer/factor));
+}
+function unitLengthBasic(m){
+  const dir = U.choice(['km>m','m>km','m>cm','cm>m']);
+  if(dir==='km>m') return unitItemFromValue('length','km','m', rr(1, mix(5,9,m)));
+  if(dir==='m>km') return unitItemFromValue('length','m','km', 1000*rr(1, mix(5,9,m)));
+  if(dir==='m>cm') return unitItemFromValue('length','m','cm', rr(1, mix(5,9,m)));
+  return unitItemFromValue('length','cm','m', 100*rr(1, mix(5,9,m)));
+}
+function unitLengthDecimal(m){
+  const dir = U.choice(['m>cm','cm>m','km>m','m>km']);
+  if(dir==='m>cm') return unitItemFromValue('length','m','cm', rr(11,99)/10);
+  if(dir==='cm>m') return unitItemFromValue('length','cm','m', rr(101,999));
+  if(dir==='km>m') return unitItemFromValue('length','km','m', rr(11,99)/10);
+  return unitItemFromValue('length','m','km', 100*rr(11,99)/10);
+}
+function unitLengthLadder(m){
+  const units = ['km','hm','dam','m','dm','cm','mm'];
+  const i1 = rr(0, units.length-1);
+  const deltas = [-3,-2,-1,1,2,3].filter(d=>i1+d>=0 && i1+d<units.length);
+  const i2 = i1 + U.choice(deltas);
+  const from = units[i1], to = units[i2];
+  const f = UNIT_TABLES.length.units[from]/UNIT_TABLES.length.units[to];
+  // Mantém os DOIS lados da conversão pequenos (≤ 5000), inclusive nos saltos de 3 casas:
+  // escolhe um lado "bonito" (1..5..99, conforme m) e deriva o outro, sempre inteiro.
+  const cap = 5000, nice = Math.max(1, Math.floor(mix(5, 99, m)));
+  let value;
+  if(f>=1){
+    value = rr(1, Math.max(1, Math.min(nice, Math.floor(cap/f))));
+  } else {
+    const maxAnswer = Math.max(1, Math.min(nice, Math.floor(cap*f)));
+    value = round6(rr(1, maxAnswer)/f);
+  }
+  return unitItemFromValue('length', from, to, value);
+}
+function unitMass(m){
+  const dir = U.choice(['kg>g','g>kg','kg>g dec','g>kg dec']);
+  if(dir==='kg>g') return unitItemFromValue('mass','kg','g', rr(1, mix(5,9,m)));
+  if(dir==='g>kg') return unitItemFromValue('mass','g','kg', 1000*rr(1, mix(5,9,m)));
+  if(dir==='kg>g dec') return unitItemFromValue('mass','kg','g', rr(11,99)/10);
+  return unitItemFromValue('mass','g','kg', 100*rr(11,99)/10);
+}
+function unitCapacity(m){
+  const dir = U.choice(['L>mL','mL>L','L>mL dec','mL>L dec']);
+  if(dir==='L>mL') return unitItemFromValue('capacity','L','mL', rr(1, mix(5,9,m)));
+  if(dir==='mL>L') return unitItemFromValue('capacity','mL','L', 1000*rr(1, mix(5,9,m)));
+  if(dir==='L>mL dec') return unitItemFromValue('capacity','L','mL', rr(11,99)/10);
+  return unitItemFromValue('capacity','mL','L', 100*rr(11,99)/10);
+}
+function unitTimeBasic(m){
+  const dir = U.choice(['h>min','min>h','min>s','s>min']);
+  if(dir==='h>min') return unitItemFromValue('time','h','min', rr(1, mix(5,9,m)));
+  if(dir==='min>h') return unitItemFromValue('time','min','h', 60*rr(1, mix(5,9,m)));
+  if(dir==='min>s') return unitItemFromValue('time','min','s', rr(1, mix(5,9,m)));
+  return unitItemFromValue('time','s','min', 60*rr(1, mix(5,9,m)));
+}
+function unitTimeDecimal(m){
+  const dir = U.choice(['h>min','min>h','min>s','s>min']);
+  if(dir==='h>min') return unitItemFromAnswer('time','h','min', U.choice([90,120,150,180,210,240,270,300]));
+  if(dir==='min>h') return unitItemFromAnswer('time','min','h', U.choice([1.25,1.5,1.75,2.25,2.5,2.75,3.25]));
+  if(dir==='min>s') return unitItemFromAnswer('time','min','s', U.choice([45,60,75,90,105,120,135,150]));
+  return unitItemFromAnswer('time','s','min', U.choice([0.75,1.5,1.25,2.25,2.5,3.5]));
+}
+function unitAreaVolume(m){
+  const cases = [['area','m²','cm²'], ['area','cm²','m²'], ['volume','m³','L'], ['volume','L','m³'], ['volume','cm³','mL'], ['volume','mL','cm³']];
+  const [tableKey, from, to] = U.choice(cases);
+  if(tableKey==='area'){
+    if(from==='m²') return unitItemFromValue('area', from, to, U.choice([1,1.5,2,2.5,3,4,5]));
+    return unitItemFromValue('area', from, to, U.choice([10000,15000,20000,25000,30000,40000,50000]));
+  }
+  if(from==='m³') return unitItemFromValue('volume', from, to, U.choice([1,1.5,2,2.5,3,4,5]));
+  if(from==='L' && to==='m³') return unitItemFromValue('volume', from, to, U.choice([1000,1500,2000,2500,3000,4000,5000]));
+  if(tableKey==='volume' && (from==='cm³' || from==='mL')) return unitItemFromValue('volume', from, to, U.choice([50,100,150,200,250,300,400,500]));
+  return unitItemFromValue('volume', from, to, U.choice([1,2,3,4,5]));
+}
+function unitSpeed(m){
+  // km/h → m/s: escolhe um km/h "redondo" cujo resultado em m/s é exato (18 → 5, 72 → 20).
+  if(Math.random()<0.5) return unitItemFromAnswer('speed','km/h','m/s', U.choice([18,36,45,54,72,90,108,126])/3.6);
+  return unitItemFromAnswer('speed','m/s','km/h', U.choice([5,10,12.5,15,20,25,30,35]));
+}
+
 /* ---------- as trilhas ---------- */
 const TRACKS = {
   soma:{ sym:'+', color:'#22C55E', op:'soma', label:['Soma','Addition'], levels:[
@@ -1004,6 +1276,96 @@ const TRACKS = {
     {n:['a(x + b) = cx + d','a(x + b) = cx + d'], goal:7000, shape:null,
      tip:['Distribua o a, junte os x de um lado e os números do outro. 2(x + 1) = x + 9 → 2x + 2 = x + 9 → x = 7.','Distribute a, gather the x terms on one side and the numbers on the other. 2(x + 1) = x + 9 → 2x + 2 = x + 9 → x = 7.'],
      gen(m,tr){ return eqParenBoth(m); }}
+  ]},
+
+  comparacoes:{ sym:'?', color:'#A855F7', op:'comparacao', label:['Comparações','Comparisons'], levels:[
+    {n:['Porcentagem simples','Simple percentages'], goal:2200, shape:null,
+     tip:['Calcule cada lado e compare os valores: 30% de 80 = 24 e 25% de 100 = 25, então 24 < 25.','Work out each side, then compare: 30% of 80 = 24 and 25% of 100 = 25, so 24 < 25.'],
+     gen(m,tr){ return cmpSimplePct(m); }},
+    {n:['Porcentagem com desconto','Percentage discounts'], goal:2600, shape:null,
+     tip:['Com p% de desconto, sobra (100 − p)% do valor: 150 − 20% → 150 × 0,8 = 120.','With a p% discount, (100 − p)% remains: 150 − 20% → 150 × 0.8 = 120.'],
+     gen(m,tr){ return cmpDiscountPair(m); }},
+    {n:['Aumento e desconto em sequência','Increase then discount'], goal:3200, shape:null,
+     tip:['A porcentagem seguinte incide sobre o valor JÁ alterado: 100 +10% = 110, depois 110 −10% = 99 (menor que 100).','The next percentage applies to the ALREADY changed value: 100 +10% = 110, then 110 −10% = 99 (less than 100).'],
+     gen(m,tr){ return cmpSuccessivePair(m); }},
+    {n:['Potências: mesmo expoente','Powers: same exponent'], goal:3000, shape:null,
+     tip:['Mesmo expoente: a maior base dá a maior potência (3⁴ < 4⁴). Confira calculando quando estiver perto.','Same exponent: the larger base gives the larger power (3⁴ < 4⁴). Calculate when they are close.'],
+     gen(m,tr){ return cmpSameExp(m); }},
+    {n:['Potências: quase empate','Powers: near ties'], goal:3600, shape:null,
+     tip:['Perto do empate, calcule os dois valores: 2⁵ = 32 e 5² = 25; 2¹⁰ = 1024 e 10³ = 1000.','Near ties: work out both values: 2⁵ = 32 and 5² = 25; 2¹⁰ = 1024 and 10³ = 1000.'],
+     gen(m,tr){ return cmpNearPowers(m); }},
+    {n:['Potências com sinais','Powers with signs'], goal:3800, shape:null,
+     tip:['Expoente par zera o sinal: (−3)² = 9. Expoente ímpar mantém o sinal: (−2)³ = −8.','An even exponent clears the sign: (−3)² = 9. An odd exponent keeps it: (−2)³ = −8.'],
+     gen(m,tr){ return cmpSignedPowers(m); }},
+    {n:['Fração × porcentagem','Fraction × percentage'], goal:3400, shape:null,
+     tip:['Transforme a porcentagem em fração de denominador 100 e multiplique cruzado: 3/8 ? 40% → 3 × 100 ? 40 × 8.','Turn the percentage into a fraction over 100 and cross-multiply: 3/8 ? 40% → 3 × 100 ? 40 × 8.'],
+     gen(m,tr){ return cmpFracPct(m); }},
+    {n:['Potência × fração de quantidade','Power × fraction of a quantity'], goal:4200, shape:null,
+     tip:['Resolva cada lado: 2⁴ = 16 e 3/4 de 20 = 15, então 16 > 15.','Work out each side: 2⁴ = 16 and 3/4 of 20 = 15, so 16 > 15.'],
+     gen(m,tr){ return cmpPowFracOf(m); }},
+    {n:['Misturas com porcentagem e potência','Percentages and powers mixed'], goal:4800, shape:null,
+     tip:['Faça primeiro a potência e depois a porcentagem dela: 50% de 2⁵ = metade de 32 = 16; compare com 3² = 9.','Do the power first, then the percentage of it: 50% of 2⁵ = half of 32 = 16; compare with 3² = 9.'],
+     gen(m,tr){ return cmpPctPow(m); }}
+  ]},
+
+  base10:{ sym:'10ⁿ', color:'#0EA5E9', op:'base10', label:['Base 10','Base 10'], levels:[
+    {n:['Multiplicar por 10, 100 e 1000 (inteiros)','Multiply by 10, 100 and 1000 (whole numbers)'], goal:1800, shape:null,
+     tip:['Multiplicar por 10/100/1000 desloca a vírgula 1/2/3 casas para a direita.','Multiplying by 10/100/1000 moves the decimal point 1/2/3 places right.'],
+     gen(m,tr){ return b10MulInt(m); }},
+    {n:['Multiplicar por 10, 100 e 1000 (decimais)','Multiply by 10, 100 and 1000 (decimals)'], goal:2300, shape:null,
+     tip:['Conte as casas: 2,35 × 100 → a vírgula anda 2 casas → 235.','Count the places: 2.35 × 100 → the point moves 2 places → 235.'],
+     gen(m,tr){ return b10MulDec(m); }},
+    {n:['Dividir por 10, 100 e 1000','Divide by 10, 100 and 1000'], goal:2600, shape:null,
+     tip:['Dividir por 10/100/1000 desloca a vírgula 1/2/3 casas para a esquerda.','Dividing by 10/100/1000 moves the decimal point 1/2/3 places left.'],
+     gen(m,tr){ return b10Div(m); }},
+    {n:['Notação com expoente positivo','Positive exponent notation'], goal:2800, shape:null,
+     tip:['4 × 10³ = 4 × 1000 = 4000: o expoente diz quantos zeros acrescentar.','4 × 10³ = 4 × 1000 = 4000: the exponent tells how many zeros to add.'],
+     gen(m,tr){ return b10Pow(false, m); }},
+    {n:['Notação com expoente negativo','Negative exponent notation'], goal:3400, shape:null,
+     tip:['10⁻² = 1/100 = 0,01. Então 5 × 10⁻² = 0,05.','10⁻² = 1/100 = 0.01. So 5 × 10⁻² = 0.05.'],
+     gen(m,tr){ return b10Pow(true, m); }},
+    {n:['Qual é o expoente?','What is the exponent?'], goal:3200, shape:null,
+     tip:['Conte as casas andadas pela vírgula: 7000 = 7 × 10³.','Count the places the point moved: 7000 = 7 × 10³.'],
+     gen(m,tr){ return b10Exp(m); }},
+    {n:['Notação científica normalizada','Normalized scientific notation'], goal:3800, shape:null,
+     tip:['O coeficiente fica entre 1 e 10: 0,0052 = 5,2 × 10⁻³.','The coefficient stays between 1 and 10: 0.0052 = 5.2 × 10⁻³.'],
+     gen(m,tr){ return b10Norm(m); }},
+    {n:['Qual é o coeficiente?','What is the coefficient?'], goal:4000, shape:null,
+     tip:['Divida pelo 10 elevado: ? × 10⁴ = 36000 → ? = 36000 ÷ 10000 = 3,6.','Divide by the power of ten: ? × 10⁴ = 36000 → ? = 36000 ÷ 10000 = 3.6.'],
+     gen(m,tr){ return b10Coef(m); }},
+    {n:['Produto em notação científica','Scientific notation product'], goal:4600, shape:null,
+     tip:['Multiplique os coeficientes e SOME os expoentes: (3 × 10²) × (2 × 10³) = 6 × 10⁵.','Multiply the coefficients and ADD the exponents: (3 × 10²) × (2 × 10³) = 6 × 10⁵.'],
+     gen(m,tr){ return b10Product(m); }}
+  ]},
+
+  unidades:{ sym:'↔', color:'#F43F5E', op:'unidade', label:['Unidades','Units'], levels:[
+    {n:['Comprimento: km, m e cm (inteiros)','Length: km, m and cm (whole numbers)'], goal:2000, shape:null,
+     tip:['1 km = 1000 m e 1 m = 100 cm. Multiplique ao ir para a unidade menor e divida ao ir para a maior.','1 km = 1000 m and 1 m = 100 cm. Multiply going to the smaller unit, divide going to the larger one.'],
+     gen(m,tr){ return unitLengthBasic(m); }},
+    {n:['Comprimento com decimais','Length with decimals'], goal:2600, shape:null,
+     tip:['2,5 m = 250 cm: cada metro tem 100 cm. Na volta, divida por 100.','2.5 m = 250 cm: each metre has 100 cm. Going back, divide by 100.'],
+     gen(m,tr){ return unitLengthDecimal(m); }},
+    {n:['Escada completa: km a mm','Full ladder: km to mm'], goal:3600, shape:null,
+     tip:['Cada degrau vale ×10 (ou ÷10): km → hm → dam → m → dm → cm → mm.','Each step is ×10 (or ÷10): km → hm → dam → m → dm → cm → mm.'],
+     gen(m,tr){ return unitLengthLadder(m); }},
+    {n:['Massa: kg e g','Mass: kg and g'], goal:2200, shape:null,
+     tip:['1 kg = 1000 g. Para kg → g multiplique por 1000; para g → kg divida por 1000.','1 kg = 1000 g. For kg → g multiply by 1000; for g → kg divide by 1000.'],
+     gen(m,tr){ return unitMass(m); }},
+    {n:['Capacidade: L e mL','Capacity: L and mL'], goal:2200, shape:null,
+     tip:['1 L = 1000 mL. Mesma ideia da massa: ×1000 ou ÷1000.','1 L = 1000 mL. Same idea as mass: ×1000 or ÷1000.'],
+     gen(m,tr){ return unitCapacity(m); }},
+    {n:['Tempo: h, min e s (inteiros)','Time: h, min and s (whole numbers)'], goal:2600, shape:null,
+     tip:['1 h = 60 min e 1 min = 60 s. O tempo usa base 60, não 100.','1 h = 60 min and 1 min = 60 s. Time uses base 60, not 100.'],
+     gen(m,tr){ return unitTimeBasic(m); }},
+    {n:['Tempo com decimais','Time with decimals'], goal:3400, shape:null,
+     tip:['Meia hora = 0,5 h = 30 min. 135 min = 135 ÷ 60 = 2,25 h.','Half an hour = 0.5 h = 30 min. 135 min = 135 ÷ 60 = 2.25 h.'],
+     gen(m,tr){ return unitTimeDecimal(m); }},
+    {n:['Área e volume','Area and volume'], goal:3800, shape:null,
+     tip:['1 m² = 100 × 100 = 10000 cm². 1 L = 1 dm³, 1 m³ = 1000 L e 1 cm³ = 1 mL.','1 m² = 100 × 100 = 10000 cm². 1 L = 1 dm³, 1 m³ = 1000 L and 1 cm³ = 1 mL.'],
+     gen(m,tr){ return unitAreaVolume(m); }},
+    {n:['Velocidade: km/h e m/s','Speed: km/h and m/s'], goal:4200, shape:null,
+     tip:['km/h → m/s: divida por 3,6. m/s → km/h: multiplique por 3,6. 72 km/h = 20 m/s.','km/h → m/s: divide by 3.6. m/s → km/h: multiply by 3.6. 72 km/h = 20 m/s.'],
+     gen(m,tr){ return unitSpeed(m); }}
   ]}
 };
 /* ---------- sub-tipos (grupos de levels) por trilha ----------
@@ -1065,6 +1427,23 @@ const TRACK_TOPICS = {
     {id:'both', levels:[6], name:['x dos dois lados','x on both sides']},
     {id:'proportion', levels:[8], name:['Proporção','Proportion']},
     {id:'negative', levels:[9], name:['Números negativos','Negative numbers']}
+  ],
+  comparacoes:[
+    {id:'pct', levels:[1,2,3], name:['Porcentagem','Percentages']},
+    {id:'pow', levels:[4,5,6], name:['Potência','Powers']},
+    {id:'mixed', levels:[7,8,9], name:['Misto','Mixed']}
+  ],
+  base10:[
+    {id:'shift', levels:[1,2,3], name:['Deslocar a vírgula','Move the decimal point']},
+    {id:'notation', levels:[4,5], name:['Notação com expoente','Exponent notation']},
+    {id:'scientific', levels:[6,7,8,9], name:['Notação científica','Scientific notation']}
+  ],
+  unidades:[
+    {id:'length', levels:[1,2,3], name:['Comprimento','Length']},
+    {id:'masscap', levels:[4,5], name:['Massa e capacidade','Mass and capacity']},
+    {id:'time', levels:[6,7], name:['Tempo','Time']},
+    {id:'area', levels:[8], name:['Área e volume','Area and volume']},
+    {id:'speed', levels:[9], name:['Velocidade','Speed']}
   ]
 };
 function trackTopics(key){
@@ -1144,7 +1523,7 @@ function ladderMapLevel(key, lvl){
   return lad.map[U.clamp(Math.round(+lvl)||1, 1, lad.map.length)-1];
 }
 
-const TRACK_ORDER = ['soma','subtracao','multiplicacao','divisao','porcentagem','decimais','fracoes','expressoes','equacoes'];
+const TRACK_ORDER = ['soma','subtracao','multiplicacao','divisao','porcentagem','decimais','fracoes','expressoes','equacoes','comparacoes','base10','unidades'];
 const DEFAULT_ACTIVE_TRACKS = ['soma','subtracao','multiplicacao','divisao'];
 
 function trackLabel(key){ return pickLang(TRACKS[key].label); }

@@ -14,11 +14,14 @@
      3. Session     — runtime de UMA rodada (plano, contas respondidas, combo, timers).
      4. UI          — só apresentação (faixa de pulso, popups).
    Nada além do 1º é serializado. */
-// A resposta digitada confere com a da conta? (comparação de frações usa < = >; decimais aceitam vírgula)
+// A resposta digitada confere com a da conta? (comparações usam < = >; decimais aceitam vírgula)
 function answerMatches(typed, item){
   if(item.answerFrac) return typed.length>0 && fracTypedMatches(typed, item);
-  const code = COMPARE_SYMBOLS[typed];
-  return typed.length>0 && (code!==undefined ? code===item.answer : (+typed.replace(',', '.') === item.answer));
+  if(isCompareItem(item)){
+    const code = COMPARE_SYMBOLS[typed];
+    return code!==undefined && code===item.answer;
+  }
+  return typed.length>0 && (+typed.replace(',', '.') === item.answer);
 }
 function st0(snap, key, tr){ snap[key] = {placed:tr.placed, level:tr.level, frac:Engine.barFrac(tr), done:tr.done, rank:tr.rank, stars:Engine.starsTotal(tr)}; }
 const Session = {
@@ -208,14 +211,14 @@ const Session = {
     const digitsOnly = this.typed.replace('-','');
     const expectedLen = String(Math.abs(this.current.answer)).length;
     // Com "confirmar" ligado nunca envia sozinho; desligado envia quando a contagem de dígitos
-    // bate — exceto resposta que pode ser negativa ou decimal (o auto-envio dispararia cedo).
-    const isDecimalItem = !!(this.current.features && this.current.features.decimalPlaces);
+    // bate — exceto resposta que pode ser negativa, decimal ou de comparação (o auto-envio dispararia cedo).
+    const isDecimalItem = !!(this.current.features && (this.current.features.decimalPlaces || this.current.features.maxDecimals));
     if(Store.data.settings.confirmBeforeAccept) return;
-    if(!this.current.answerFrac && this.current.answer>=0 && Number.isInteger(this.current.answer) && !isDecimalItem && digitsOnly.length>=expectedLen) this.evaluate(false);
+    if(!this.current.answerFrac && !isCompareItem(this.current) && this.current.answer>=0 && Number.isInteger(this.current.answer) && !isDecimalItem && digitsOnly.length>=expectedLen) this.evaluate(false);
   },
   submitComparison(sym){
     if(!this.active || this.paused || !this.current || this.answering || this.inputLocked) return;
-    if(this.current.op!=='fracao_comparacao') return;
+    if(!isCompareItem(this.current)) return;
     if(this.firstKeyAt===0){ this.firstKeyAt = U.now(); clearTimeout(this.itemTimeoutHandle); }
     this.typed = sym;
     UI.updateAnswerDisplay(this.typed);

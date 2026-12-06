@@ -3,8 +3,9 @@
 
    O QUE COBRE
      1. Geradores: toda trilha × level × posição m produz conta EXATA, de resposta
-        inteira (ou decimal com ≤ 2 casas), nunca negativa (exceto equação/comparação)
-        e com a FORMA de dígitos fixa do level (acaba com "4 dígitos e depois 2").
+        inteira (ou decimal com ≤ 2 casas; até 3 nas trilhas Base 10 e Unidades), nunca
+        negativa (exceto equação/comparação/Expressões e expoentes da Base 10) e com a
+        FORMA de dígitos fixa do level (acaba com "4 dígitos e depois 2").
      2. spokenPhrase() não quebra para nenhum item, em pt-BR e en-US.
      3. Engine: nivelamento, passo de m pequeno e na direção certa, XP, barra, prova de
         nível (aprova/reprova), reforço suave, patente Mestre, filtro de lapso, blocos.
@@ -120,6 +121,7 @@ function bracketsMatchDepth(text){
   }
   return stack.length===0;
 }
+function round6b10(v){ return Math.round(v*1e6)/1e6; }
 function evalItem(it){
   const f = it.features||{};
   if(it.tree) return parseExprText(it.exprText);
@@ -139,6 +141,12 @@ function evalItem(it){
     case 'porcentagem_reducao': return (it.a-it.b)/it.a*100;
     case 'porcentagem_sucessiva': return it.a*(1-it.b/100)*(1-it.c/100);
     case 'fracao_comparacao': return Math.sign(it.a*it.d-it.c*it.b);
+    case 'comparacao': return Math.sign(it.left.num*it.right.den - it.right.num*it.left.den);
+    case 'base10':
+      if(it.mode==='coef') return round6b10(it.value/Math.pow(10,it.exp));
+      if(it.mode==='product') return it.expA + it.expB;
+      return Math.round(Math.log(it.value/it.coef)/Math.LN10);
+    case 'unidade': return round6b10(it.value*it.factor);
     case 'equacao': return null;
     default:
       if(it.terms){ // precedência: × e ÷ antes de + e −
@@ -169,7 +177,11 @@ for(const key of TRACK_ORDER){
         const tag = key+'/L'+L+'/m'+m;
         const bad = msg=>{ genProblems++; if(genSamples.length<8) genSamples.push(tag+': '+msg+' '+JSON.stringify(it).slice(0,160)); };
         if(!Number.isFinite(it.answer)){ bad('resposta não finita'); continue; }
-        if(!it.answerFrac && (String(it.answer).split('.')[1]||'').length>2) bad('mais de 2 casas');
+        if(!it.answerFrac){
+          const dp = (String(it.answer).split('.')[1]||'').length;
+          const lim = Math.max(2, (it.features && (it.features.maxDecimals || it.features.decimalPlaces)) || 0);
+          if(dp>lim) bad('mais de '+lim+' casas');
+        }
         if(it.isReversePath) continue;
         const ev = evalItem(it);
         if(ev===undefined) bad('op sem verificador '+it.op);
@@ -189,8 +201,8 @@ for(const key of TRACK_ORDER){
           if(!fracTypedMatches(f.d===1 ? String(f.n) : f.n+'/'+f.d, it)) bad('answerFrac não confere com a própria resposta');
           if(f.d>1 && fracTypedMatches(2*f.n+'/'+2*f.d, it)) bad('fração não simplificada foi aceita');
         }
-        if(it.op!=='fracao_comparacao' && it.op!=='equacao' && !it.answerFrac && !Number.isInteger(it.answer) && !(it.features&&it.features.decimalPlaces)) bad('resposta não inteira');
-        if(it.answer<0 && it.op!=='equacao' && it.op!=='fracao_comparacao' && key!=='expressoes' && !(it.features&&it.features.neg)) bad('resposta negativa');
+        if(!isCompareItem(it) && it.op!=='equacao' && !it.answerFrac && !Number.isInteger(it.answer) && !(it.features&&(it.features.decimalPlaces||it.features.maxDecimals))) bad('resposta não inteira');
+        if(it.answer<0 && it.op!=='equacao' && !isCompareItem(it) && key!=='expressoes' && it.op!=='base10' && !(it.features&&it.features.neg)) bad('resposta negativa');
         if(it.features&&it.features.neg){ negItems[key]=(negItems[key]||0)+1; if(it.answer<0) negAns[key]=(negAns[key]||0)+1; if(!def.neg) bad('sinais fora dos levels com sinais'); }
         if(it.answer<0 && key==='expressoes') negAnswers++;
         if(['soma','subtracao','multiplicacao','divisao'].includes(it.op) && def.shape){
@@ -216,18 +228,53 @@ for(const key of TRACK_ORDER){
 // potência/raiz existem só dentro de expressões e são tranquilas (base ≤ 13)
 ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/raiz');
 {
-  let seen = 0, tooBig = 0, noPrec = 0, cubes = 0, negs = 0;
-  for(const key of Object.keys(TRACKS)) for(let L=1; L<=TRACKS[key].levels.length; L++) for(let i=0;i<150;i++){
-    const it = Engine.generateItem(key, L, Math.random(), {});
+  const E = 'expressoes';
+  let seen = 0, tooBig = 0, cubes = 0, negs = 0;
+  for(let L=1; L<=TRACKS[E].levels.length; L++) for(let i=0;i<150;i++){
+    const it = Engine.generateItem(E, L, Math.random(), {});
     (it.terms||[]).forEach(t=>{
       if(t.kind==='power'){ seen++; if(Math.abs(t.base)>13 || (t.exp!==2 && !(t.exp===3 && Math.abs(t.base)<=5))) tooBig++; if(t.exp===3) cubes++; if(t.base<0) negs++; }
       if(t.kind==='radical'){ seen++; if(t.value>13 || t.index!==2) tooBig++; }
     });
-    if(it.ops && it.ops.includes('multiplicacao') && it.ops.length===2 && key==='expressoes'){ noPrec += 0; }
   }
   ok(seen>0 && tooBig===0, 'potências/raízes em expressões: quadrados ≤ 13, cubos ≤ 5 ('+seen+' vistas, '+tooBig+' fora do limite)');
   ok(cubes>0 && negs>0, 'há cubos e bases negativas nas expressões');
-  ok(!Object.keys(TRACKS).some(k=>k!=='expressoes' && Array.from({length:TRACKS[k].levels.length},(_,i)=>i).some(i=>{ for(let j=0;j<60;j++){ const it=Engine.generateItem(k,i+1,Math.random(),{}); if((it.terms||[]).some(t=>t.kind==='power'||t.kind==='radical')) return true; } return false; })), 'potência/raiz não aparecem fora das expressões');
+  // fora das expressões, a única potência permitida é 10ⁿ (trilha Base 10); radical, nunca.
+  let outside = 0, badOutside = 0;
+  for(const key of Object.keys(TRACKS)) if(key!==E) for(let L=1; L<=TRACKS[key].levels.length; L++) for(let i=0;i<60;i++){
+    const it = Engine.generateItem(key, L, Math.random(), {});
+    (it.terms||[]).forEach(t=>{
+      if(t.kind==='radical'){ outside++; badOutside++; }
+      else if(t.kind==='power'){ outside++; if(!(key==='base10' && t.base===10)) badOutside++; }
+    });
+  }
+  ok(outside>0 && badOutside===0, 'fora das expressões só aparece 10ⁿ (Base 10), nunca radical ('+outside+' vistas, '+badOutside+' fora)');
+}
+/* ---------- 1a2. TRILHAS NOVAS: Comparações, Base 10 e Unidades ---------- */
+{
+  // Comparações: operandos inteiros exatos e relação por multiplicação cruzada (sem float).
+  let cmpBad = 0, maxCmp = 0;
+  for(let L=1; L<=TRACKS.comparacoes.levels.length; L++) for(let i=0;i<250;i++){
+    const it = Engine.generateItem('comparacoes', L, Math.random(), {});
+    const l = it.left, r = it.right;
+    if(!l || !r || !Number.isInteger(l.num) || !Number.isInteger(l.den) || !Number.isInteger(r.num) || !Number.isInteger(r.den) || l.den<=0 || r.den<=0) cmpBad++;
+    else if(it.answer!==Math.sign(l.num*r.den - r.num*l.den)) cmpBad++;
+    else maxCmp = Math.max(maxCmp, Math.abs(l.num/l.den), Math.abs(r.num/r.den));
+  }
+  ok(cmpBad===0, 'comparações: operandos inteiros e relação exata por multiplicação cruzada');
+  ok(maxCmp<=2000, 'comparações: valores dos operandos ficam ≤ 2000 ('+maxCmp.toFixed(1)+')');
+
+  // Unidades: o fator guardado confere com a tabela e a escada completa fica em valores pequenos.
+  let unitBad = 0, ladderMax = 0;
+  for(let L=1; L<=TRACKS.unidades.levels.length; L++) for(let i=0;i<250;i++){
+    const it = Engine.generateItem('unidades', L, Math.random(), {});
+    const table = UNIT_TABLES[it.unitType];
+    if(!table || Math.abs(it.factor - table.units[it.from]/table.units[it.to])>1e-9) unitBad++;
+    else if(it.answer!==round6b10(it.value*it.factor)) unitBad++;
+    if(L===3) ladderMax = Math.max(ladderMax, Math.abs(it.value), Math.abs(it.answer));
+  }
+  ok(unitBad===0, 'unidades: fator e resposta conferem com a tabela');
+  ok(ladderMax>0 && ladderMax<=5000, 'unidades L3 (escada completa): os dois lados ficam ≤ 5000 ('+ladderMax+')');
 }
 /* ---------- 1b. EXPRESSÕES COM GRUPOS (sinal, ÷, ( ) [ ] { }, potência de grupo) ---------- */
 {
@@ -1303,7 +1350,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
         FreeMode.setSize(size); FreeMode.recent = [];
         for(let i=0;i<6;i++){
           const it = FreeMode.makeItem();
-          const typed = it.op==='fracao_comparacao' ? ({'-1':'<','0':'=','1':'>'})[it.answer] : it.answerFrac ? fmtAnswer(it) : String(it.answer).replace('.',',');
+          const typed = isCompareItem(it) ? ({'-1':'<','0':'=','1':'>'})[it.answer] : it.answerFrac ? fmtAnswer(it) : String(it.answer).replace('.',',');
           if(it.kind!=='free' || it.key!==key || it.level!==l || !Number.isFinite(it.m) || it.timeoutMs!==undefined || it.limitMs!==undefined || !answerMatches(typed, it)) badItem++;
         }
       }
@@ -1349,7 +1396,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
     if(i===10) FreeMode.changeLevel(+1);
     if(i===15) FreeMode.setSize('big');
     if(i===20) FreeMode.changeLevel(-2);
-    const it = FreeMode.current, win = i%2===0, key = it.op==='fracao_comparacao' ? (win ? ({'-1':'<','0':'=','1':'>'})[it.answer] : '<>'.includes(({'-1':'<','0':'=','1':'>'})[it.answer]) ? '=' : '<') : null;
+    const it = FreeMode.current, win = i%2===0, key = isCompareItem(it) ? (win ? ({'-1':'<','0':'=','1':'>'})[it.answer] : '<>'.includes(({'-1':'<','0':'=','1':'>'})[it.answer]) ? '=' : '<') : null;
     if(key!==null) FreeMode.submitComparison(key); else (win ? String(it.answer).replace('.',',') : '99999').split('').forEach(ch=>FreeMode.submitDigit(ch===','?'dec':ch));
     if(FreeMode.typed.length) FreeMode.evaluate();
     if(win) right++;
@@ -1359,7 +1406,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   // sem "confirmar": envia sozinho ao completar os dígitos, como na rodada normal
   Store.data.settings.confirmBeforeAccept = false; FreeMode.setSize('small');
   FreeMode.nextQuestion(); const auto = FreeMode.current; String(auto.answer).split('').forEach(ch=>FreeMode.submitDigit(ch));
-  ok(auto.op==='fracao_comparacao' || auto.answer<0 || FreeMode.hits>0 && FreeMode.answering, 'modo livre: auto-envio ao completar os dígitos (sem "confirmar")');
+  ok(isCompareItem(auto) || auto.answer<0 || FreeMode.hits>0 && FreeMode.answering, 'modo livre: auto-envio ao completar os dígitos (sem "confirmar")');
   Store.data.settings.confirmBeforeAccept = true;   // o teste mexeu neste ajuste; volta ao valor da foto
   FreeMode.exit();
   ok(!FreeMode.active && UI.ctl()===Session && shown[shown.length-1]==='free', 'modo livre: sair volta para a escolha e devolve o teclado à rodada');

@@ -16,7 +16,7 @@ A v1 sorteava a próxima conta entre ~40 famílias, uma a uma, e ajustava a difi
 
 ## Trilhas e levels
 
-9 trilhas; 4 ativas por padrão (as demais são ligadas na aba **Trilhas**):
+12 trilhas; 4 ativas por padrão (as demais são ligadas na aba **Trilhas**):
 
 | Trilha | Levels | Ativa por padrão |
 |---|---|---|
@@ -29,8 +29,11 @@ A v1 sorteava a próxima conta entre ~40 famílias, uma a uma, e ajustava a difi
 | Frações | 11 (comparação, **simplificação**, soma/subtração com **denominadores diferentes**, **fração de uma quantidade**, multiplicação/divisão, tudo com resultado **simplificado**) | não |
 | Expressões | 15 (parênteses, cadeias, dois parênteses, **potências, cubos e raízes simples**, **ordem das operações**, **sinal na frente do parêntese**, **× e ÷ em ordem**, **colchetes**, **chaves** **potência de grupo** e, depois deles, **4 levels de misturas com números maiores**) | não |
 | Equações | 10 (`x + b = c` até **`x/a ± b = c`**, **`a(x + b) = c`**, **`(x + b)/a = c`**, **proporção** e **parênteses com x dos dois lados**) | não |
+| Comparações | 9 (porcentagem → potências → misturas de fração, % e potência; a resposta é **`<`**, **`=`** ou **`>`**) | não |
+| Base 10 | 9 (×/÷ por 10, 100 e 1000 → `4 × 10³` e `5 × 10⁻²` → expoente, coeficiente e produto em notação científica) | não |
+| Unidades | 9 (km↔m↔cm, massa, capacidade, tempo em base 60, área/volume e velocidade km/h↔m/s) | não |
 
-Potenciação e radiciação **não são trilhas**: aparecem só dentro das Expressões, de forma leve (quadrados de bases até 13, cubos de bases até 5 — inclusive negativas, p.ex. (−3)³ — e raízes quadradas exatas até √169), para treinar a ordem das operações.
+Potenciação e radiciação **não são trilhas próprias**: aparecem dentro das Expressões, de forma leve (quadrados de bases até 13, cubos de bases até 5 — inclusive negativas, p.ex. (−3)³ — e raízes quadradas exatas até √169), e na trilha **Base 10** apenas como potências de dez (`10ⁿ`, inclusive expoente negativo).
 
 ### Sub-tipos no treino (grupos de levels)
 
@@ -52,6 +55,9 @@ Ao abrir uma trilha na aba **Trilhas**, o **nível atual** aparece em destaque (
 | Frações | Comparação (1, 3, 9) · Simplificação (2) · Soma e subtração (4, 5, 8, 11) · Fração de uma quantidade (6) · Multiplicação e divisão (7, 10) |
 | Expressões | Parênteses (1, 2, 4) · Ordem das operações (3, 6, 8) · Potências, raízes e sinais (5, 7, 11) · Colchetes e chaves (9, 10) · Números maiores (12–15) |
 | Equações | Básicas (1–2) · Constante ou fração (3, 4, 7) · Parênteses (5, 10) · x dos dois lados (6) · Proporção (8) · Números negativos (9) |
+| Comparações | Porcentagem (1–3) · Potência (4–6) · Misto (7–9) |
+| Base 10 | Deslocar a vírgula (1–3) · Notação com expoente (4–5) · Notação científica (6–9) |
+| Unidades | Comprimento (1–3) · Massa e capacidade (4–5) · Tempo (6–7) · Área e volume (8) · Velocidade (9) |
 
 Cada level tem nome, **meta de tempo** (ex.: Soma Nv 1 = 1,0 s … Nv 10 = 5,8 s) e uma **dica de tática** (mostrada na primeira vez que o level aparece, na prova e na aba Trilhas). **Números negativos:** nos levels finais de dois números de Subtração (3 dígitos − 3 dígitos em diante), Multiplicação (2 dígitos × 2 dígitos em diante) e Divisão (3 dígitos ÷ 2 dígitos e 4 dígitos ÷ 1 dígito) — os levels de várias parcelas não têm sinais —, de ~22% a ~38% das contas (sobe com `m`) vêm com sinal — `menor − maior`, `a − (−b)`, `(−a) × b`, `(−a) ÷ (−b)` — mantendo o número de dígitos do level. A resposta pode ser negativa (tecla ±, ✓ para confirmar) e a dica do level explica a regra de sinais. Essas contas não entram nos pesos de vai-um/empréstimo.
 
@@ -107,7 +113,34 @@ Geradores: `fracSimplify`, `fracAddSubSimplify`, `fracOfQty`, `fracAddSubDiff(m,
 | 9 | Com números negativos | `−5x − 20 = −90` |
 | 10 | **`a(x + b) = cx + d`** | `2(x + 1) = x + 9` |
 
-**Migração:** `LADDERS.fracoes = {v:2, map:[1,3,4,7,9]}` e `LADDERS.equacoes = {v:2, map:[1,2,4,6,9]}` (level, estrelas, subida, recordes, dicas e histórico acompanham; quem tinha concluído reabre no primeiro level novo sem estrela). Cache do service worker: `mental-math-v2-17`.
+**Migração:** `LADDERS.fracoes = {v:2, map:[1,3,4,7,9]}` e `LADDERS.equacoes = {v:2, map:[1,2,4,6,9]}` (level, estrelas, subida, recordes, dicas e histórico acompanham; quem tinha concluído reabre no primeiro level novo sem estrela). Cache atual do service worker: `mental-math-v2-27`.
+
+### Comparações, Base 10 e Unidades (3 trilhas novas)
+
+**Comparações (9 levels)** — a resposta é sempre **`<`**, **`=`** ou **`>`** (teclado próprio, sem auto-envio). Cada lado é um operando **exato** `{texto, num, den}`: fração (`3/4` = 3/4), porcentagem (`35%` = 35/100), potência (`2⁵` = 32/1) ou "fração de uma quantidade" (`3/4 de 20` = 15/1). A relação é decidida por **multiplicação cruzada de inteiros** (`num₁ × den₂` vs `num₂ × den₁`), nunca por ponto flutuante; por isso `1/3 ? 33%` e `2¹⁰ ? 10³` são exatos.
+
+| Lv | Nome | Exemplo |
+|---|---|---|
+| 1–3 | Porcentagem simples, desconto e aumento/desconto em sequência | `30% de 80 ? 25% de 100` · `20% off de 150 ? 30% off de 100` · `100 +10% −10% ? 100` |
+| 4–6 | Potências: mesmo expoente, quase empates e sinais | `3⁴ ? 4⁴` · `2⁵ ? 5²` · `(−2)³ ? (−3)²` |
+| 7–9 | Misto: fração × %, potência × fração de quantidade, % de potência | `3/8 ? 40%` · `2⁴ ? 3/4 de 20` · `50% de 2⁵ ? 3²` |
+
+Itens usam `op:'comparacao'` e `left`/`right`; `isCompareItem(item)` cobre tanto essa trilha quanto a comparação antiga de frações (`fracao_comparacao`, mantida para o histórico).
+
+**Base 10 (9 levels)** — L1–3 deslocam a vírgula com `terms`/`ops` normais (`2,35 × 100`, `47 ÷ 10`) e mostram `10`, `100`, `1000` literalmente. L4–5 usam `4 × 10³` / `5 × 10⁻²` (potência de dez de verdade). L6–9 são equações com `op:'base10'` e `mode`:
+
+| Lv | Nome | Exemplo → resposta |
+|---|---|---|
+| 1–3 | Multiplicar/dividir por 10, 100 e 1000 | `47 × 100` → `4700` · `3,2 ÷ 10` → `0,32` |
+| 4–5 | Notação com expoente positivo/negativo | `4 × 10³` → `4000` · `5 × 10⁻²` → `0,05` |
+| 6 | Qual é o expoente? (`mode:'exp'`) | `7000 = 7 × 10^?` → `3` |
+| 7 | Notação científica normalizada (`mode:'norm'`) | `0,0052 = 5,2 × 10^?` → `−3` |
+| 8 | Qual é o coeficiente? (`mode:'coef'`) | `? × 10⁴ = 36000` → `3,6` |
+| 9 | Produto em notação científica (`mode:'product'`) | `(3 × 10²) × (2 × 10³) = 6 × 10^?` → `5` |
+
+Respostas podem ter **até 3 casas decimais** nessa trilha (`features.decimalPlaces`/`maxDecimals`); expoentes negativos usam a tecla **±**.
+
+**Unidades (9 levels)** — conversões nos dois sentidos, sempre com fator exato. A tabela `UNIT_TABLES` guarda a unidade-base e o fator de cada unidade; o item leva `value`, `from`, `to`, `unitType`, `factor` e `answer`. Comprimento percorre a escada completa km · hm · dam · m · dm · cm · mm; massa usa kg↔g, capacidade L↔mL, tempo h↔min↔s (base 60: `2,5 h = 150 min`, `135 min = 2,25 h`), área/volume (`1 m² = 10000 cm²`, `1 m³ = 1000 L`, `1 cm³ = 1 mL`) e velocidade (`72 km/h = 20 m/s`, ÷/× 3,6).
 
 ### Contas de várias parcelas (Soma, Subtração, Multiplicação e Divisão)
 
@@ -139,7 +172,7 @@ Depois de dominar os levels 1–11 (estrutura, sinais, grupos), os 4 últimos le
 - **Gerador** (`exprMix` em `06-tracks.js`): monta a árvore com divisões exatas, nenhum passo negativo, teto de valor por level (500 / 900 / 1 200 / 1 800), mínimo de 3 tipos de operação por conta e limite de caracteres (26–38) para caber no celular. Parênteses só aparecem onde a precedência exige, e a profundidade (`( )`, `[ ]`, `{ }`) é exigida por level.
 - **Migração:** quem tinha concluído as Expressões (11/11) volta ao level 12 (as estrelas ficam).
 
-Os geradores ficam em `06-tracks.js` e garantem resposta exata, resposta inteira (ou decimal de ≤ 2 casas), sem resposta negativa (exceto equação, comparação e Expressões, onde a resposta pode ser negativa — digite com a tecla ±) e forma de dígitos fixa por level.
+Os geradores ficam em `06-tracks.js` e garantem resposta exata, resposta inteira (ou decimal de ≤ 2 casas; até 3 casas nas trilhas **Base 10** e **Unidades**), sem resposta negativa (exceto equação, comparação, Expressões e expoentes da Base 10, onde a resposta pode ser negativa — digite com a tecla ±) e forma de dígitos fixa por level.
 
 ## Como a dificuldade se ajusta
 
@@ -201,7 +234,7 @@ Botão **Modo livre** na tela Início (abaixo de Treinar). Treino sem pressão e
 - **Sem tempo:** não há limite por conta, meta de tempo, pausa nem relógio do dia. Cada conta espera o quanto for preciso.
 - **Sem pontuação:** não dá XP, combo, estrela, barra de level, prova/subida, meta diária nem sequência — nem para melhorar, nem para piorar. A adaptação (`m`), os pesos por padrão e o "reforço" não são tocados.
 - **Nada fica salvo:** o módulo `14b-free-mode.js` **nunca** escreve em `Store.data` nem chama `Store.save()`; não entra no histórico, no log/relatório para IA nem nos marcos. A escolha (trilha, level, tamanho) e o placar "✓ acertos/contas" ficam só na memória e somem ao sair ou recarregar.
-- **Você escolhe as contas:** qualquer uma das 9 trilhas (ativa ou não, com ou sem nivelamento), qualquer level da escada e o **tamanho** dentro do level — *Menores* (`m` 0–0,35), *Variadas* (0–1) ou *Maiores* (0,65–1). Durante o treino, **‹ ›** troca de level na hora e **💡** mostra a tática do level.
+- **Você escolhe as contas:** qualquer uma das 12 trilhas (ativa ou não, com ou sem nivelamento), qualquer level da escada e o **tamanho** dentro do level — *Menores* (`m` 0–0,35), *Variadas* (0–1) ou *Maiores* (0,65–1). Durante o treino, **‹ ›** troca de level na hora e **💡** mostra a tática do level.
 - **Erro:** mostra a resposta certa e espera você tocar **✓** (sem pressa). Acerto passa sozinho para a próxima. O auto-envio segue o ajuste "confirmar" dos Ajustes.
 - **Como gera:** direto do gerador do level (`levelDef(key, level).gen(m, null)`); com `tr = null` os geradores ignoram os pesos pessoais e não mexem em nada. `Engine.itemFromGen` monta os campos da conta (compartilhado com o treino normal).
 - **Teclado:** `UI.ctl()` devolve o `FreeMode` enquanto ele está ativo e a `Session` no resto, então teclado na tela e físico funcionam igual.

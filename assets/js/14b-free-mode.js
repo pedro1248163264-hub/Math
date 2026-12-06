@@ -137,13 +137,13 @@ const FreeMode = {
     this.typed += d;
     UI.updateAnswerDisplay(this.typed);
     const item = this.current, digitsOnly = this.typed.replace('-','');
-    const isDecimalItem = !!(item.features && item.features.decimalPlaces);
+    const isDecimalItem = !!(item.features && (item.features.decimalPlaces || item.features.maxDecimals));
     if(Store.data.settings.confirmBeforeAccept) return;
-    if(!item.answerFrac && item.answer>=0 && Number.isInteger(item.answer) && !isDecimalItem && digitsOnly.length>=String(Math.abs(item.answer)).length) this.evaluate();
+    if(!item.answerFrac && !isCompareItem(item) && item.answer>=0 && Number.isInteger(item.answer) && !isDecimalItem && digitsOnly.length>=String(Math.abs(item.answer)).length) this.evaluate();
   },
   submitComparison(sym){
     if(!this.active || !this.current || this.answering || this.awaitingNext || this.inputLocked) return;
-    if(this.current.op!=='fracao_comparacao') return;
+    if(!isCompareItem(this.current)) return;
     this.typed = sym; UI.updateAnswerDisplay(this.typed);
     if(Store.data.settings.confirmBeforeAccept) return;
     this.evaluate();

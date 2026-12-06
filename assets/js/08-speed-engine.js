@@ -470,6 +470,9 @@ const Engine = {
       tree:gen.tree, terms:gen.terms, ops:gen.ops, innerOp:gen.innerOp, outerOp:gen.outerOp, leftOp:gen.leftOp, rightOp:gen.rightOp,
       midOp:gen.midOp, isEquation:!!gen.isEquation, eqL:gen.eqL, eqR:gen.eqR, answerFrac:gen.answerFrac, isReversePath:!!gen.isReversePath,
       pairKind:gen.pairKind, pair:gen.pair, digitKey:gen.digitKey, digits:gen.digits,
+      left:gen.left, right:gen.right, compareKind:gen.compareKind,
+      mode:gen.mode, coef:gen.coef, exp:gen.exp, value:gen.value, expA:gen.expA, expB:gen.expB, coefA:gen.coefA, coefB:gen.coefB,
+      from:gen.from, to:gen.to, unitType:gen.unitType, factor:gen.factor,
       symbol:opDef.symbol, label:opDef.label, kcLabel:trackLabel(key)};
   },
   generateItem(key, level, m, ctx={}){
