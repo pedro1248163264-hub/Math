@@ -136,7 +136,7 @@ const MIX_TRACKS = 3, MIX_MIN_PER_TRACK = 3;
    essa folga no limite E na meta (a distância entre os dois é mantida): 12% do limite, entre 0,3 s e 1,0 s —
    quase fixa nas contas rápidas (onde o custo pesa mais), limitada nas lentas. */
 const MIX_SLACK_FRAC = 0.12, MIX_SLACK_MIN_MS = 300, MIX_SLACK_MAX_MS = 1000;
-const TIMEOUT_MULT = 2.4, TIMEOUT_MIN_MS = 6000, TIMEOUT_MAX_MS = 25000;
+const TIMEOUT_MULT = 2.4, TIMEOUT_MIN_MS = 6000, TIMEOUT_MAX_MS = 90000;   // 90 s: os levels maiores (3×3 dígitos, 5 dígitos) têm limite de ~35 s (≈55 s no Esticar)
 
 /* ---------- 7. JOGADOR (level geral) ---------- */
 const PLAYER_LEVEL_EXP = 1.6, PLAYER_LEVEL_SCALE = 100; // XP acumulado p/ nível n = SCALE*(n-1)^EXP
@@ -173,3 +173,67 @@ const REVERSE_PATH_RATE = 0.08;
 // Ocultação progressiva: no aquecimento (level já conquistado) a conta borra após este tempo.
 const MASTERY_FLASH_MS = 1500;
 const FLASH_TRACKS = ['soma','subtracao','multiplicacao','divisao']; // trilhas onde o aquecimento relâmpago vale
+
+/* ---------- 9. FLUÊNCIA (velocidade medida à parte do tamanho) ----------
+   Só MEDE: nenhuma meta de tempo nova e nenhuma regra de progressão muda. A referência é a META que o level
+   já tem (a mesma das zonas, do XP extra e das estrelas), nunca um tempo mais apertado.
+   Por quê "corrigida pelo tamanho": o motor adapta m até ~ρ* das contas caberem no limite, então a razão bruta
+   tempo/meta fica perto de 1 para qualquer pessoa no equilíbrio (quem é lento fica em m baixo, quem é rápido em
+   m alto). Para a razão revelar a velocidade, o tempo é dividido pela meta NO TAMANHO daquela conta: a meta das
+   pequenas vale em m_eff = FLU_REF_LO, a das grandes em m_eff = FLU_REF_HI, e entre elas interpola-se
+   (fora do intervalo, fica constante). z = tempo ÷ essa referência: 1,0 = exatamente na meta.
+   Guardado por level em tr.flu[level] = {n, c, z, a, t} (tentativas, acertos, média móvel de z, de acerto, último treino). */
+const FLU_ALPHA = 0.12;          // média móvel: pesa as últimas ~15–20 contas
+const FLU_MIN_N = 10;            // acertos mínimos no level para classificar (antes disso: "medindo")
+const FLU_FLUENT = 1.0;          // z ≤ 1,0  → fluente (na meta ou melhor)
+const FLU_ON_WAY = 1.3;          // z ≤ 1,3  → a caminho; acima → lento
+const FLU_MIN_ACC = 0.70;        // fluente exige acerto ≥ 70% (a taxa-alvo mais dura, "Intenso", é 72%)
+const FLU_REF_LO = 0.3, FLU_REF_HI = 0.7;
+const FLU_Z_MIN = 0.2, FLU_Z_MAX = 4;
+const FLU_COOL_DAYS = 14;        // sem treino neste level há tanto tempo → "esfriando" (só um aviso, nada muda)
+
+/* ---------- 10. TREINADOR (decide O QUE treinar: tamanho ou velocidade; nunca COMO) ----------
+   Três tipos de bloco de treino, escolhidos por trilha (08b-coach.js):
+   • Esticar  — level atual (a fronteira), relógio folgado (REACH_LIMIT_MULT × o limite). Mexe em m (tamanho).
+                Não alimenta a fluência (com relógio folgado o tempo não mede velocidade).
+   • Acelerar — um level que já se acerta mas está lento (ou ainda sem medida), m fixo e confortável, relógio apertado que
+                MEXE: o prazo começa um pouco acima de onde a pessoa está (z atual × SPRINT_F_FROM_Z) e aperta aos poucos até 1,0 × meta —
+                nunca abaixo da meta que o level já tem, e sem exigir de quem está lento um prazo que ele erraria quase sempre.
+   • Manter   — level já passado que esfriou (FLU_COOL_DAYS), poucas contas, relógio normal; só mede.
+   Foco (settings.coachFocus): 'auto' | 'size' (só Esticar) | 'speed' (só Acelerar) | 'off' (comportamento antigo, sem treinador).
+   Com o treinador ligado a subida de level passa a exigir ALCANCE (provas/subidas com o relógio folgado; subida automática
+   por contas dentro do limite). A velocidade não some: as ★ 2–3 continuam pedindo a meta, e a "dívida de fluência" — levels
+   já passados em que a pessoa segue lenta (z > FLU_ON_WAY) — trava a subida quando chega a DEBT_MAX, até o Acelerar pagar. */
+const COACH_FOCUS = ['auto', 'size', 'speed', 'off'];
+const REACH_LIMIT_MULT = 1.6;
+const DEBT_MAX = 2;
+const SPRINT_F_START = 1.3, SPRINT_F_MIN = 1.0, SPRINT_F_MAX = 2.0, SPRINT_STEP_DOWN = 0.03, SPRINT_STEP_UP = 0.07;  // acerta ~70% no prazo
+const SPRINT_F_FROM_Z = 1.15;     // 1º prazo de um level = o z atual × isto (começa de onde a pessoa está, nunca abaixo da meta) — sem isso, quem está lento erraria quase tudo
+// Degrau aberto: quem já é FLUENTE no level (z ≤ 1,0, acerto ≥ SPRINT_PRO_ACC) pode seguir abaixo da meta, mas só até 0,8 × meta
+// (a meta já é ~20% mais apertada que o limite; abaixo disso vira frustração, não treino). Teto fixo, não infinito.
+const SPRINT_F_FLOOR = 0.8, SPRINT_PRO_ACC = 0.85, SPRINT_PRO_W = 0.3;
+const SPRINT_M_LO = 0.3, SPRINT_M_HI = 0.6;
+const SPRINT_ESCAPE_ITEMS = 60;    // depois de tantas contas de Acelerar num level, ele deixa de contar como dívida
+// Retenção espaçada: o intervalo do Manter por level começa em FLU_COOL_DAYS e dobra a cada Manter bem-sucedido (até KEEP_D_MAX),
+// encolhe pela metade quando falha (até KEEP_D_MIN). Um "Manter" é avaliado a cada KEEP_EVAL_N contas; acerto = certo e dentro de z ≤ FLU_ON_WAY.
+const KEEP_D_MIN = 7, KEEP_D_MAX = 120, KEEP_EVAL_N = 4, KEEP_UP_RATE = 0.75, KEEP_DOWN_RATE = 0.5;
+const KEEP_LEN = 6, KEEP_M = 0.5;
+const AUTO_UP_INLIMIT = 0.85;      // subida automática com o treinador: fração das contas recentes dentro do limite
+
+/* ---------- 11. Gargalos (grafo de dependências entre trilhas) ----------
+   Uma trilha depende de outras (Divisão de Multiplicação, Expressões das quatro operações...). Se uma trilha-base fica MUITO
+   para trás do que a que depende dela já exige — ou está lenta nos levels já passados —, ela é um GARGALO: o treinador
+   dá a ela mais vez nos sorteios de trilha e reforça o modo certo (tamanho → Esticar, velocidade → Acelerar).
+   Só considera trilhas ativas e niveladas dos dois lados. O app só decide O QUE treinar, nunca como. */
+const TRACK_DEPS = {
+  subtracao:['soma'], multiplicacao:['soma'], divisao:['multiplicacao'],
+  porcentagem:['multiplicacao','divisao'], decimais:['soma','subtracao'], fracoes:['multiplicacao','divisao'],
+  expressoes:['soma','subtracao','multiplicacao','divisao'], equacoes:['subtracao','multiplicacao','divisao'],
+  base10:['multiplicacao','divisao'], unidades:['multiplicacao','divisao']
+};
+const BOTTLE_NEED = 0.8;      // a base deveria estar a pelo menos 80% do avanço (fração da escada) de quem depende dela...
+const BOTTLE_SLACK = 0.15;    // ...menos esta folga
+const BOTTLE_FLU_START = 0.25;// velocidade só conta como gargalo quando quem depende já avançou este tanto
+const BOTTLE_MIN = 0.05;      // gravidade mínima para aparecer
+const BOTTLE_BOOST = 1.2;     // + no peso de sorteio da trilha-gargalo (× gravidade, máx 1)
+const BOTTLE_MODE_MULT = 1.6; // reforço do modo certo dentro da trilha-gargalo (× gravidade)

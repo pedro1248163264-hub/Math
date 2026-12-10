@@ -20,7 +20,8 @@ const Engine = {
   newTrack(key){
     return {key, ladder:ladderVersion(key), level:1, xp:0, m:M_START, rank:0, placed:false, testReady:false, done:false,
       stars:{}, climb:null, offTopics:[], strength:0.6, window:[], items:0, lastPracticeAt:0, reinforce:0, recentPairs:[],
-      patternWeights:{}, digitWeights:{}, patternErrorStreak:{}, hotPairs:{}, bestMedian:{}};
+      patternWeights:{}, digitWeights:{}, patternErrorStreak:{}, hotPairs:{}, bestMedian:{},
+      flu:{}, fluInit:true, sprint:{}, keep:{}, nlev:TRACKS[key].levels.length};   // fluência por level (ver 9 em 02-engine-constants.js); fluInit=false → ainda falta reconstruir do log
   },
   track(key){
     const ts = Store.data.tracks || (Store.data.tracks={});
@@ -133,10 +134,10 @@ const Engine = {
 
   // 0..1: quão cheia está a barra do level (ou da patente, na trilha concluída)
   barFrac(tr){ return U.clamp(tr.xp / this.xpNeed(tr), 0, 1); },
-  startLevel(key){ return this.resolveLevel(this.track(key), Math.max(1, Math.round(this.levelCount(key)*PLACEMENT_START_FRAC))); },
+  startLevel(key){ return this.resolveLevel(this.track(key), Math.max(1, Math.round((EXT_BASE[key]||this.levelCount(key))*PLACEMENT_START_FRAC))); },
 
   /* ----- subida de level pedida pela pessoa ----- */
-  canClimb(tr){ return !!tr.placed && !tr.done && !tr.climb; },
+  canClimb(tr){ return !!tr.placed && !tr.done && !tr.climb && !this.debtBlocked(tr); },
   // Nível-alvo: o próximo level ligado; no último, "subir" = concluir a trilha provando o próprio level.
   climbTarget(tr){ return this.nextEnabledLevel(tr, tr.level) || tr.level; },
   startClimb(key){
@@ -151,7 +152,7 @@ const Engine = {
   climbPassNeed(need){ return Math.ceil(need*CLIMB_PASS_FRAC); },
 
   /* ----- estatística curta de uma trilha (para a UI) ----- */
-  recent(tr, n=20){ return (tr.window||[]).filter(w=>!w.lapse && w.kind==='practice' && !w.old).slice(-n); },
+  recent(tr, n=20){ return (tr.window||[]).filter(w=>!w.lapse && w.kind==='practice' && !w.old && (!w.cm || w.cm==='stretch')).slice(-n); },
   recentAccuracy(tr){ const w=this.recent(tr); return w.length ? U.mean(w.map(x=>x.correct?1:0)) : null; },
   // mediana recente dos acertos de um tipo de conta ('small' | 'big'); só contas de treino com esse tamanho
   recentMedianSize(tr, size){ const c = this.recent(tr, 60).filter(x=>x.correct && x.size===size).map(x=>x.ms); return c.length>=3 ? U.median(c) : null; },
@@ -159,6 +160,107 @@ const Engine = {
   starsTotal(tr){ return Object.values(tr.stars||{}).reduce((a,b)=>a+b,0); },
   starsMax(key){ return this.levelCount(key)*3; },
   levelsPassed(tr){ return this.enabledLevels(tr).filter(l=>tr.stars[l]>=1).length; },
+
+  /* ----- fluência: a velocidade da pessoa, separada do tamanho da conta -----
+     Não altera zonas, XP, m, provas nem metas — só observa. Ver 9 em 02-engine-constants.js. */
+  // Meta de referência (ms) de um level numa conta de tamanho m_eff: interpola a meta das pequenas e a das grandes.
+  fluRef(key, level, mEff){
+    const s = levelTimes(key, level, 'small').meta, b = levelTimes(key, level, 'big').meta;
+    const x = U.clamp(((+mEff)||0) - FLU_REF_LO, 0, FLU_REF_HI-FLU_REF_LO) / (FLU_REF_HI-FLU_REF_LO);
+    return s + (b-s)*x;
+  },
+  // z de uma conta: tempo ÷ meta no tamanho dela (1,0 = na meta). null para o que não entra na medida
+  // (contas de tamanho "médio": aquecimento, reforço e nivelamento).
+  // goalMs é a meta realmente usada na conta (inclui folga do modo alternado e patente Mestre): a razão entre ela e
+  // a meta-base do level escala a referência, para o z continuar medindo "contra o que foi pedido".
+  fluZ(key, level, size, mEff, ms, goalMs){
+    if(size!=='small' && size!=='big') return null;
+    if(!(ms>0) || !(goalMs>0)) return null;
+    const scale = goalMs / levelTimes(key, level, size).meta;
+    return U.clamp(ms / (this.fluRef(key, level, mEff) * scale), FLU_Z_MIN, FLU_Z_MAX);
+  },
+  fluUpdate(tr, level, z, correct, now, sprint){
+    const f = tr.flu || (tr.flu = {});
+    const r = f[level] || (f[level] = {n:0, c:0, z:null, a:null, t:0, s:0});
+    if(sprint) r.s = Math.min((r.s||0)+1, 99999);
+    const y = correct ? 1 : 0;
+    r.n = Math.min(r.n+1, 99999);
+    r.a = r.a==null ? y : r.a + FLU_ALPHA*(y - r.a);
+    if(correct && z!=null){
+      r.c = Math.min(r.c+1, 99999);
+      r.z = r.z==null ? z : r.z + FLU_ALPHA*(z - r.z);
+    }
+    r.t = now;
+  },
+  // Estado de fluência de um level: 'none' | 'measuring' | 'slow' | 'way' | 'fluent' (+ números para a UI).
+  fluState(tr, level, now){
+    const r = tr.flu && tr.flu[level];
+    if(!r || !(r.n>0)) return {state:'none', n:0, c:0, z:null, acc:null, days:null, cooling:false};
+    const t0 = now==null ? Date.now() : now;
+    const days = r.t ? Math.max(0, Math.floor((t0 - r.t)/ONE_DAY)) : null;
+    const out = {state:'measuring', n:r.n, c:r.c, z:r.z, acc:r.a, s:r.s||0, days, interval:this.keepInterval(tr, level), cooling: days!=null && days>=this.keepInterval(tr, level)};
+    if(r.c<FLU_MIN_N || r.z==null) return out;
+    out.state = r.z<=FLU_FLUENT ? 'fluent' : r.z<=FLU_ON_WAY ? 'way' : 'slow';
+    if(out.state==='fluent' && r.a<FLU_MIN_ACC) out.state = 'way';
+    return out;
+  },
+  // Reconstrói tr.flu a partir do log por conta (formato de Session._logItem), com as MESMAS regras do registro ao vivo:
+  // só treino/prova/subida em contas pequenas ou grandes, sem lapso de digitação.
+  backfillFlu(tr, log){
+    const idx = TRACK_ORDER.indexOf(tr.key), n = this.levelCount(tr.key);
+    tr.flu = {};
+    (log||[]).forEach(e=>{
+      if(!Array.isArray(e) || e[1]!==idx || e[9]) return;
+      const kind = e[8], size = e[10]==='g' ? 'big' : e[10]==='p' ? 'small' : null, cm = e[12];
+      const level = Math.round(+e[2]);
+      if(!size || (kind!=='p' && kind!=='t' && kind!=='c') || !(level>=1 && level<=n) || cm==='s') return;   // Esticar (relógio folgado) não mede velocidade
+      const z = this.fluZ(tr.key, level, size, +e[3], +e[4], +e[5]);
+      if(z!=null) this.fluUpdate(tr, level, z, !!e[6], +e[0]||0, cm==='a');
+    });
+    return tr.flu;
+  },
+
+  /* ----- treinador: alcance × velocidade (ver 10 em 02-engine-constants.js e 08b-coach.js) ----- */
+  coachOn(){ return Store.data.settings.coachFocus!=='off'; },
+  // Dívida de fluência: levels já passados em que a pessoa segue lenta e o Acelerar ainda não "pagou" (SPRINT_ESCAPE_ITEMS).
+  fluDebtLevels(tr, now){
+    return this.enabledLevels(tr).filter(l=>{
+      if(!(tr.stars[l]>=1)) return false;
+      const f = this.fluState(tr, l, now);
+      return f.state==='slow' && f.s<SPRINT_ESCAPE_ITEMS;
+    });
+  },
+  fluDebt(tr, now){ return this.fluDebtLevels(tr, now).length; },
+  debtBlocked(tr){ return this.coachOn() && this.fluDebt(tr)>=DEBT_MAX; },
+  // Escada do prazo do Acelerar por level: multiplica a meta (1,0 = a própria meta; nunca abaixo dela).
+  // Piso do prazo: 1,0 × meta; quem já é fluente com folga de acerto desce até SPRINT_F_FLOOR (degrau aberto, com teto).
+  sprintMin(tr, level){
+    const f = this.fluState(tr, level);
+    return (f.state==='fluent' && f.acc!=null && f.acc>=SPRINT_PRO_ACC) ? SPRINT_F_FLOOR : SPRINT_F_MIN;
+  },
+  sprintF(tr, level){
+    const f = tr.sprint && tr.sprint[level], lo = this.sprintMin(tr, level);
+    if(Number.isFinite(f)) return U.clamp(f, lo, SPRINT_F_MAX);
+    const z = this.fluState(tr, level).z;   // primeira vez neste level: parte de onde a pessoa está
+    return z!=null ? U.clamp(z*SPRINT_F_FROM_Z, lo, SPRINT_F_MAX) : SPRINT_F_START;
+  },
+  keepInterval(tr, level){ const k = tr.keep && tr.keep[level]; return k && k.d>=KEEP_D_MIN ? k.d : FLU_COOL_DAYS; },
+  // Manter: a cada KEEP_EVAL_N contas, acertou bem → intervalo dobra; foi mal → metade. Só mexe no intervalo, nada mais.
+  _keepStep(tr, level, hit){
+    const ks = tr.keep || (tr.keep = {});
+    const k = ks[level] || (ks[level] = {d:FLU_COOL_DAYS, n:0, h:0});
+    k.n++; if(hit) k.h++;
+    if(k.n>=KEEP_EVAL_N){
+      const rate = k.h/k.n;
+      if(rate>=KEEP_UP_RATE) k.d = Math.min(KEEP_D_MAX, Math.round(k.d*2));
+      else if(rate<KEEP_DOWN_RATE) k.d = Math.max(KEEP_D_MIN, Math.round(k.d/2));
+      k.n = 0; k.h = 0;
+    }
+  },
+  _sprintStep(tr, item, ms, correct){
+    const hit = !!correct && ms<=item.limitMs, f = this.sprintF(tr, item.level);
+    (tr.sprint || (tr.sprint = {}))[item.level] = Math.round(U.clamp(f + (hit ? -SPRINT_STEP_DOWN : SPRINT_STEP_UP), this.sprintMin(tr, item.level), SPRINT_F_MAX)*1000)/1000;
+  },
 
   /* ----- pesos por padrão / dígito / par (herdados do motor anterior) ----- */
   patternAttrs:{ soma:['carries'], subtracao:['borrows'], porcentagem:['pct'], decimais:['decimalPlaces'], fracoes:['case'] },
@@ -327,7 +429,7 @@ const Engine = {
     const weights = pool.map(k=>{
       const tr = this.track(k);
       const recency = tr.lastPracticeAt ? U.clamp((now-tr.lastPracticeAt)/(3*ONE_DAY),0,1) : 1;
-      return Math.max(0.1, 0.6 + (1-tr.strength)*1.2 + recency + (tr.reinforce?0.8:0) + (tr.climb?1.2:0) - 0.7*(used[k]||0));
+      return Math.max(0.1, 0.6 + (1-tr.strength)*1.2 + recency + (tr.reinforce?0.8:0) + (tr.climb?1.2:0) + Coach.trackBoost(k) - 0.7*(used[k]||0));
     });
     const total = weights.reduce((a,b)=>a+b,0);
     let r = Math.random()*total;
@@ -364,10 +466,12 @@ const Engine = {
       const parts = chosen.map((key, i)=>{
         const tr = this.track(key), prevLevel = this.prevEnabledLevel(tr, tr.level);
         const reinforce = !!tr.reinforce && prevLevel!=null && !tr.climb;
-        const level = reinforce ? prevLevel : tr.level;
-        const warmup = (!reinforce && prevLevel!=null) ? warmN : 0;
-        const len = Math.floor(remaining/mixN) + (i<remaining%mixN ? 1 : 0);
-        return {track:key, level, count:len+warmup, warmup, reinforce};
+        const pick = reinforce ? null : Coach.choose(key);
+        const level = reinforce ? prevLevel : pick ? pick.level : tr.level;
+        const warmup = (!reinforce && !pick && prevLevel!=null) ? warmN : 0;
+        let len = Math.floor(remaining/mixN) + (i<remaining%mixN ? 1 : 0);
+        if(pick && pick.mode==='keep') len = Math.min(len, KEEP_LEN);
+        return {track:key, level, count:len+warmup, warmup, reinforce, cmode:pick ? pick.mode : null};
       });
       blocks.push({kind:'mix', track:parts[0].track, level:parts[0].level, parts, count:parts.reduce((a,p)=>a+p.count, 0), warmup:0});
       total = size;
@@ -378,9 +482,11 @@ const Engine = {
       let len = remaining<=BLOCK_MAX+2 ? Math.max(remaining, 5) : rr(BLOCK_MIN, BLOCK_MAX);
       const prevLevel = this.prevEnabledLevel(tr, tr.level);
       const reinforce = !!tr.reinforce && prevLevel!=null && !tr.climb;
-      const level = reinforce ? prevLevel : tr.level;
-      const warmup = (!used[key] && !reinforce && prevLevel!=null) ? this.warmupItems() : 0;
-      blocks.push({kind:'practice', track:key, level, count:len+warmup, warmup, reinforce});
+      const pick = reinforce ? null : Coach.choose(key);
+      if(pick && pick.mode==='keep') len = Math.min(len, KEEP_LEN);
+      const level = reinforce ? prevLevel : pick ? pick.level : tr.level;
+      const warmup = (!used[key] && !reinforce && !pick && prevLevel!=null) ? this.warmupItems() : 0;
+      blocks.push({kind:'practice', track:key, level, count:len+warmup, warmup, reinforce, cmode:pick ? pick.mode : null});
       total += len; prev = key; used[key] = (used[key]||0)+1;
     }
     // As subidas entram DEPOIS do primeiro bloco de treino (já aquecido), sem repetir a trilha do vizinho.
@@ -397,7 +503,7 @@ const Engine = {
   mixSlack(limitMs){ return U.clamp(Math.round(limitMs*MIX_SLACK_FRAC), MIX_SLACK_MIN_MS, MIX_SLACK_MAX_MS); },
   _newBlock(spec){
     return {mix:!!spec.mix, kind:spec.kind, key:spec.track, level:spec.level, count:spec.count, warmup:spec.warmup||0,
-      reinforce:!!spec.reinforce, idx:0, done:0, extra:0, results:[], visited:[], bestSuccess:0,
+      reinforce:!!spec.reinforce, cmode:spec.cmode||null, idx:0, done:0, extra:0, results:[], visited:[], bestSuccess:0,
       lvl: spec.kind==='placement' ? spec.level : null, startedAt:Date.now()};
   },
   // Bloco misto (kind 'mix'): guarda um sub-bloco de treino por trilha (cada um com o próprio level,
@@ -452,6 +558,8 @@ const Engine = {
       // contas de verdade: metade grande (metade de cima do level), metade pequena (metade de baixo)
       if(b.kind==='test'){ m=Math.max(tr.m, TEST_MIN_M); kind='test'; }
       else if(b.kind==='climb'){ m=CLIMB_M; kind='climb'; }
+      else if(b.cmode==='sprint') m = U.clamp(tr.m, SPRINT_M_LO, SPRINT_M_HI);   // Acelerar: tamanho parado, só o relógio se mexe
+      else if(b.cmode==='keep') m = KEEP_M;
       b.bigN = b.bigN||0; b.smallN = b.smallN||0;
       const diff = b.bigN-b.smallN;
       const big = diff<=-2 ? true : diff>=2 ? false : Math.random()<BIG_SHARE;
@@ -459,7 +567,7 @@ const Engine = {
       if(big){ b.bigN++; m = 0.4+0.6*m; } else { b.smallN++; m = 0.6*m; }
     }
     b.idx++;
-    return this.generateItem(b.key, level, m, {kind, isWarmup, isReinforce, size, mix:b.mix});
+    return this.generateItem(b.key, level, m, {kind, isWarmup, isReinforce, size, mix:b.mix, cmode:b.cmode});
   },
   // Campos da conta a partir do que o gerador devolveu (sem tempos). Compartilhado com o Modo livre
   // (14b-free-mode.js), que não usa a trilha da pessoa — assim a conta tem sempre o mesmo formato.
@@ -485,9 +593,13 @@ const Engine = {
     const size = ctx.size || 'mid';
     const times = levelTimes(key, level, size, tr.done && level===tr.level ? tr.rank : 0);
     const slack = ctx.mix ? this.mixSlack(times.limit) : 0;   // modo alternado: folga pelo custo de troca de conta
-    const goal = times.meta + slack, limit = times.limit + slack;
-    const kind = ctx.kind || 'practice';
-    return Object.assign(this.itemFromGen(gen, key, level, m), {mixSlackMs:slack, kind, isWarmup:!!ctx.isWarmup, isReinforce:!!ctx.isReinforce,
+    const goal = times.meta + slack;
+    let limit = times.limit + slack;
+    const cmode = ctx.cmode || null, kind = ctx.kind || 'practice';
+    if(cmode==='stretch') limit = limit*REACH_LIMIT_MULT;                                   // Esticar: relógio folgado
+    else if(cmode==='sprint') limit = goal*this.sprintF(tr, level);                              // Acelerar: prazo que aperta aos poucos, nunca abaixo da meta
+    else if((kind==='test' || kind==='climb') && this.coachOn()) limit = limit*REACH_LIMIT_MULT;   // provas e subidas pedem alcance
+    return Object.assign(this.itemFromGen(gen, key, level, m), {mixSlackMs:slack, kind, cmode, isWarmup:!!ctx.isWarmup, isReinforce:!!ctx.isReinforce,
       size, goalMs:goal, targetMs:goal, limitMs:limit, timeoutMs:U.clamp(limit*TIMEOUT_MULT, TIMEOUT_MIN_MS, TIMEOUT_MAX_MS),
       isMasteredFlash: this.flashApplies(key) && !!ctx.isWarmup});
   },
@@ -516,13 +628,25 @@ const Engine = {
     out.targetHit = out.zone==='fast';
     out.etype = timedOut ? 'abandono' : !correct ? 'erro' : out.zone==='fast' ? 'meta' : out.zone==='ok' ? 'bom' : 'lento_correto';
     const good = correct && out.zone!=='slow';
-    tr.window.push({ms, correct:!!correct, zone:out.zone, lapse:out.lapse, level:item.level, kind:item.kind, size:item.size, at:now});
+    tr.window.push({ms, correct:!!correct, zone:out.zone, lapse:out.lapse, level:item.level, kind:item.kind, size:item.size, at:now, cm:item.cmode||undefined});
     if(tr.window.length>WINDOW_SIZE) tr.window.shift();
     tr.lastPracticeAt = now; tr.items++;
     if(correct) out.xp = this.xpFor(item, out.zone);
 
+    // Fluência (só observa): treino, prova e subida em contas pequenas/grandes; aquecimento e nivelamento ficam de fora.
+    if(!out.lapse && item.kind!=='placement' && !item.isWarmup && item.cmode!=='stretch'){
+      const z = this.fluZ(item.key, item.level, item.size, item.m, ms, item.goalMs);
+      if(z!=null) this.fluUpdate(tr, item.level, z, !!correct, now, item.cmode==='sprint');
+      if(item.cmode==='keep' && z!=null) this._keepStep(tr, item.level, !!correct && z<=FLU_ON_WAY);
+    }
+
     if(!out.lapse){
-      if(item.kind==='practice' && !item.isWarmup){
+      if(item.kind==='practice' && !item.isWarmup && item.cmode==='sprint'){
+        this._sprintStep(tr, item, ms, correct);                       // Acelerar: só move o prazo (e a força); m, barra e pesos ficam
+        tr.strength += STRENGTH_ALPHA*((correct ? (out.zone==='fast' ? 1 : out.zone==='ok' ? 0.8 : 0.45) : 0) - tr.strength);
+      } else if(item.kind==='practice' && !item.isWarmup && item.cmode==='keep'){
+        // Manter: só mede (fluência) e dá XP global
+      } else if(item.kind==='practice' && !item.isWarmup){
         this._practiceUpdate(tr, item, ms, correct, good, out);
       } else if(item.kind==='practice' && item.isWarmup){
         // aquecimento: só XP (global) — não mexe em m, barra nem pesos
@@ -561,7 +685,7 @@ const Engine = {
       } else if(tr.xp>=this.xpNeed(tr)) tr.xp = this.xpNeed(tr);
     }
     // Barra cheia + m na metade de cima do level → prova liberada.
-    if(!tr.done && !tr.testReady && tr.xp>=this.xpNeed(tr) && tr.m>=TEST_READY_M){
+    if(!tr.done && !tr.testReady && tr.xp>=this.xpNeed(tr) && tr.m>=TEST_READY_M && !this.debtBlocked(tr)){
       tr.testReady = true;
       out.events.push({type:'testReady', key:tr.key, level:tr.level});
     }
@@ -582,11 +706,14 @@ const Engine = {
   },
   // O app sobe sozinho só com evidência forte e recente no level atual (ver AUTO_UP_*).
   _maybeAutoLevelUp(tr, out){
-    if(tr.m<AUTO_UP_M) return;
-    const rec = tr.window.filter(w=>w.kind==='practice' && w.level===tr.level && !w.lapse && !w.old).slice(-AUTO_UP_ITEMS);
+    if(tr.m<AUTO_UP_M || this.debtBlocked(tr)) return;
+    const rec = tr.window.filter(w=>w.kind==='practice' && w.level===tr.level && !w.lapse && !w.old && (!w.cm || w.cm==='stretch')).slice(-AUTO_UP_ITEMS);
     if(rec.length<AUTO_UP_ITEMS) return;
     const acc = rec.filter(w=>w.correct).length/rec.length, fast = rec.filter(w=>w.zone==='fast').length/rec.length;
-    if(acc<AUTO_UP_ACC || fast<AUTO_UP_FAST) return;
+    if(acc<AUTO_UP_ACC) return;
+    // Com o treinador a subida pede ALCANCE (contas dentro do limite); sem ele, o critério antigo (≥ metade dentro da meta).
+    if(this.coachOn()){ if(rec.filter(w=>w.correct && w.zone!=='slow').length/rec.length < AUTO_UP_INLIMIT) return; }
+    else if(fast<AUTO_UP_FAST) return;
     const from = tr.level, r = {};
     tr.stars[from] = Math.max(tr.stars[from]||0, 1);
     tr.testReady = false; tr.xp = 0;

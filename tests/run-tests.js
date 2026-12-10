@@ -40,7 +40,7 @@ global.performance = global.performance || { now:()=>Date.now() };
 // Mesmos módulos, mesma ordem do index.html — exceto 15-init.js (efeitos colaterais de inicialização).
 const jsDir = path.join(__dirname, '..', 'assets', 'js');
 const MODULES = ['01-utils.js','02-engine-constants.js','03-i18n.js','04-operations.js','05-expression-terms.js','06-tracks.js',
-  '07-storage.js','08-speed-engine.js','09-feedback.js','10-progress.js','11-session.js','12-analytics.js','13-export.js','14-ui.js','14b-free-mode.js'];
+  '07-storage.js','08-speed-engine.js','08b-coach.js','09-feedback.js','10-progress.js','11-session.js','12-analytics.js','13-export.js','14-ui.js','14b-free-mode.js','14c-benchmark.js'];
 const engineSrc = MODULES.map(name => fs.readFileSync(path.join(jsDir, name), 'utf8')).join('\n');
 
 let failures = 0, passed = 0;
@@ -53,6 +53,8 @@ return (async function(ok, sleep){
 
 function freshStore(patch){
   Store.data = Store.normalize(patch||{});
+  // As verificações antigas descrevem o comportamento sem treinador; as novas (seção 9) ligam o foco explicitamente.
+  if(!(patch && patch.settings && patch.settings.coachFocus)) Store.data.settings.coachFocus = 'off';
   Store.save = ()=>{};
   return Store.data;
 }
@@ -219,7 +221,7 @@ ok(negAnswers>0, 'expressões podem ter resposta negativa ('+negAnswers+' vistas
 // metas de tempo crescem ao longo de cada trilha (exceto o salto proposital de multiplicação/raiz) e existe dica nos dois idiomas
 for(const key of TRACK_ORDER){
   TRACKS[key].levels.forEach((l,i)=>{
-    ok(l.goal>=500 && l.goal<=10000, key+' L'+(i+1)+' meta plausível');
+    ok(l.goal>=500 && l.goal<=20000, key+' L'+(i+1)+' meta plausível');
     ok(Array.isArray(l.tip) && l.tip[0] && l.tip[1], key+' L'+(i+1)+' tem dica PT/EN');
     ok(Array.isArray(l.n) && l.n[0] && l.n[1], key+' L'+(i+1)+' tem nome PT/EN');
   });
@@ -389,7 +391,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   ok(tr.done===false && tr.level===7 && tr.rank===0, 'trilha concluída antes dos levels novos reabre no level 7 (done='+tr.done+', level='+tr.level+')');
   ok(tr.stars[6]===3, 'estrelas já conquistadas são mantidas');
   const starsAll = {}; for(let l=1;l<=TRACKS.soma.levels.length;l++) starsAll[l] = 2;
-  const d2 = Store.normalize({tracks:{soma:{ladder:2, placed:true, level:TRACKS.soma.levels.length, done:true, rank:1, stars:starsAll}}});
+  const d2 = Store.normalize({tracks:{soma:{ladder:2, nlev:TRACKS.soma.levels.length, placed:true, level:TRACKS.soma.levels.length, done:true, rank:1, stars:starsAll}}});
   ok(d2.tracks.soma.done===true && d2.tracks.soma.rank===1, 'trilha realmente concluída continua concluída');
 }
 
@@ -398,7 +400,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
 {
   // [level, nº mínimo e máximo de números, dígitos máximos do maior número]
   const specs = {
-    soma:{5:[3,3,2], 8:[3,3,3], 11:[4,4,3]},
+    soma:{5:[3,3,2], 8:[3,3,3], 11:[4,4,3], 14:[4,4,4]},
     subtracao:{5:[3,3,2], 8:[3,3,3], 11:[4,4,4]},
     multiplicacao:{3:[3,4,1], 6:[3,3,2], 11:[3,3,2]},
     divisao:{3:[3,3,3], 6:[3,3,3], 9:[4,4,4]}
@@ -407,7 +409,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   let bad = 0; const samples = [];
   Object.keys(specs).forEach(key=>{
     const n = TRACKS[key].levels.length;
-    ok(Object.keys(specs[key]).length===3, key+': 3 levels de várias parcelas');
+    ok(Object.keys(specs[key]).length>=3, key+': pelo menos 3 levels de várias parcelas');
     for(let L=1; L<=n; L++){
       const isChain = !!specs[key][L], seenMulti = {n:0, plain:0};
       for(const m of [0,0.5,1]) for(let i=0;i<150;i++){
@@ -438,8 +440,8 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   // equilíbrio: cada trilha básica mistura levels de 2 números (os grandes ficam) e de várias parcelas
   for(const key of Object.keys(specs)){
     const n = TRACKS[key].levels.length, nc = Object.keys(specs[key]).length;
-    ok(n-nc>=6 && nc===3, key+': '+(n-nc)+' levels de 2 números mantidos + '+nc+' de várias parcelas');
-    ok(!!specs[key][n], key+': a escada termina em um level de várias parcelas');
+    ok(n-nc>=6 && nc>=3, key+': '+(n-nc)+' levels de 2 números mantidos + '+nc+' de várias parcelas');
+    ok(!!specs[key][EXT_BASE[key]], key+': a escada original terminava em um level de várias parcelas');
     const goals = TRACKS[key].levels.map(l=>l.goal);
     Object.keys(specs[key]).forEach(L=>{ ok(goals[L-1]>goals[L-2], key+' L'+L+': meta de tempo maior que a do level anterior'); });
   }
@@ -795,7 +797,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   tr.level = 5; tr.xp = 99; tr.m = 0.9; tr.testReady = true;
   ok(Engine.setOffTopics('soma',['parcels']), 'desligar grupo do nível atual é aceito');
   ok(tr.level===6 && tr.xp===0 && tr.m<0.5 && !tr.testReady, 'nível atual desligado vai para o próximo ligado e zera barra/m (level='+tr.level+')');
-  ok(Engine.enabledLevels(tr).join(',')==='1,2,3,4,6,7,9,10', 'levels desligados saem da lista de treino');
+  ok(Engine.enabledLevels(tr).join(',')==='1,2,3,4,6,7,9,10,12,13', 'levels desligados saem da lista de treino');
   ok(Engine.prevEnabledLevel(tr,6)===4 && Engine.nextEnabledLevel(tr,4)===6, 'vizinhos pulam os levels desligados');
   const view = Analytics.trackView('soma');
   ok(view.topicCount===3 && view.enabledTopics===2 && view.topics.find(tp=>tp.id==='parcels').enabled===false, 'trackView expõe os sub-tipos ligados/desligados');
@@ -829,19 +831,19 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   // conclusão considera só os sub-tipos ligados; religar um grupo pendente reabre a trilha
   freshStore();
   const t2 = Engine.track('soma');
-  t2.placed = true; t2.level = 10; t2.offTopics = ['parcels']; t2.xp = Engine.xpNeed(t2); t2.testReady = true;
-  t2.stars = {1:3,2:3,3:3,4:3,6:3,7:3,9:3};
-  const outs = runBlock({kind:'test', track:'soma', level:10, count:TEST_ITEMS}, it=>({correct:true, ms:it.goalMs*0.7}));
+  t2.placed = true; t2.level = 13; t2.offTopics = ['parcels']; t2.xp = Engine.xpNeed(t2); t2.testReady = true;
+  t2.stars = {1:3,2:3,3:3,4:3,6:3,7:3,9:3,10:3,12:3};
+  const outs = runBlock({kind:'test', track:'soma', level:13, count:TEST_ITEMS}, it=>({correct:true, ms:it.goalMs*0.7}));
   ok(outs[outs.length-1].out.blockResult.test.pass && t2.done, 'trilha conclui quando todos os levels LIGADOS foram passados');
-  ok(t2.level===10 && !(t2.stars[5]>=1) && !(t2.stars[11]>=1), 'levels do grupo desligado não impedem a conclusão');
+  ok(t2.level===13 && !(t2.stars[5]>=1) && !(t2.stars[11]>=1) && !(t2.stars[14]>=1), 'levels do grupo desligado não impedem a conclusão');
   ok(Engine.setOffTopics('soma',[]) && !t2.done && t2.level===5 && t2.rank===0, 'religar sub-tipo com levels pendentes reabre no 1º level sem estrela');
   ok(t2.stars[1]===3 && t2.stars[10]>=1, 'religar não apaga estrelas já conquistadas');
 
   // religar um grupo pendente também puxa a trilha de volta mesmo se ela ainda não estava "concluída"
   freshStore();
   const t3 = Engine.track('soma');
-  t3.placed = true; t3.level = 10; t3.offTopics = ['parcels'];
-  t3.stars = {1:3,2:3,3:3,4:3,6:3,7:3,9:3,10:3};
+  t3.placed = true; t3.level = 13; t3.offTopics = ['parcels'];
+  t3.stars = {1:3,2:3,3:3,4:3,6:3,7:3,9:3,10:3,12:3,13:3};
   ok(Engine.setOffTopics('soma',[]) && t3.level===5 && !t3.done, 'religar grupo pendente volta ao 1º level sem estrela (level '+t3.level+')');
 
   // nivelamento também respeita o filtro (não começa nem passa por level desligado)
@@ -853,9 +855,9 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   ok(pl.every(o=>Engine.isLevelEnabled(t4, o.item.level)), 'nivelamento só usa levels ligados');
 
   // persistência/migração: offTopics sobrevive ao normalize e trilha concluída com grupo desligado continua concluída
-  const all = {}; [1,2,3,4,6,7,9,10].forEach(l=>all[l]=3);
-  const d = Store.normalize({tracks:{soma:{ladder:2, placed:true, level:10, done:true, rank:1, stars:all, offTopics:['parcels','xxx']}}});
-  ok(d.tracks.soma.offTopics.join(',')==='parcels' && d.tracks.soma.done===true && d.tracks.soma.level===10, 'offTopics é saneado e preservado ao carregar');
+  const all = {}; [1,2,3,4,6,7,9,10,12,13].forEach(l=>all[l]=3);
+  const d = Store.normalize({tracks:{soma:{ladder:2, nlev:TRACKS.soma.levels.length, placed:true, level:13, done:true, rank:1, stars:all, offTopics:['parcels','xxx']}}});
+  ok(d.tracks.soma.offTopics.join(',')==='parcels' && d.tracks.soma.done===true && d.tracks.soma.level===13, 'offTopics é saneado e preservado ao carregar');
 }
 
 // 3g. prova: aprovação sobe o level e dá estrelas; reprovação mantém o level
@@ -1311,7 +1313,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   ok(summary && summary.completed && summary.stars===1 && summary.xp>=ROUND_COMPLETE_XP, 'rodada toda errada ainda dá 1 estrela e o bônus de conclusão '+JSON.stringify(summary&&{c:summary.completed,s:summary.stars,x:summary.xp,t:summary.total,a:Session.active,g:guard}));
   ok(Engine.activeKeys().every(k=>Engine.track(k).level>=3), 'nenhum level caiu');
   // registro por conta e relatório para IA
-  ok(Store.data.log.length>=16 && Store.data.log.every(e=>e.length===12), 'cada conta respondida entra no registro compacto');
+  ok(Store.data.log.length>=16 && Store.data.log.every(e=>e.length===13), 'cada conta respondida entra no registro compacto (13 campos, o último é o modo do treinador)');
   Session._logEvent({type:'placed', key:'soma', level:2}); ok(Store.data.events.length>0 && Store.data.events[Store.data.events.length-1].t>0, 'marcos são registrados');
   const rep = Export.aiReport();
   ok(rep.includes('Instruções para a IA') && rep.includes('Registro bruto') && rep.includes('quando,trilha,level') && rep.includes('Evolução por semana') && rep.includes('Estado atual por trilha'), 'relatório para IA tem todas as seções');
@@ -1420,6 +1422,468 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   Store.save = realSave;
   Object.assign(UI, uiBackup); document.getElementById = realGet; document.querySelectorAll = realAll;
 }
+
+/* ---------- 8. FLUÊNCIA: velocidade medida à parte do tamanho (só observa) ---------- */
+{
+  freshStore();
+  const KEY = 'multiplicacao', LV = 8;
+  const tS = levelTimes(KEY, LV, 'small'), tB = levelTimes(KEY, LV, 'big');
+
+  // 8a. referência: meta das pequenas em m_eff 0,3; das grandes em 0,7; interpolada no meio; constante fora
+  ok(Math.abs(Engine.fluRef(KEY,LV,0.3)-tS.meta)<1 && Math.abs(Engine.fluRef(KEY,LV,0.7)-tB.meta)<1, 'fluência: referência = meta das pequenas em 0,3 e das grandes em 0,7');
+  ok(Engine.fluRef(KEY,LV,0)===Engine.fluRef(KEY,LV,0.3) && Engine.fluRef(KEY,LV,1)===Engine.fluRef(KEY,LV,0.7), 'fluência: fora de 0,3–0,7 a referência fica constante (sem extrapolar)');
+  const mid = Engine.fluRef(KEY,LV,0.5);
+  ok(mid>tS.meta && mid<tB.meta, 'fluência: no meio a referência é interpolada');
+
+  // 8b. z: 1,0 = exatamente a meta; proporcional ao tempo; folga e patente escalam a referência
+  ok(Math.abs(Engine.fluZ(KEY,LV,'small',0.3,tS.meta,tS.meta)-1)<0.01, 'fluência: tempo = meta da conta pequena → z = 1');
+  ok(Math.abs(Engine.fluZ(KEY,LV,'big',0.7,tB.meta,tB.meta)-1)<0.01, 'fluência: tempo = meta da conta grande → z = 1');
+  const z1 = Engine.fluZ(KEY,LV,'small',0.3,tS.meta*0.8,tS.meta), z2 = Engine.fluZ(KEY,LV,'small',0.3,tS.meta*1.6,tS.meta);
+  ok(Math.abs(z2/z1-2)<0.02 && z1<1 && z2>1, 'fluência: z é proporcional ao tempo');
+  ok(Math.abs(Engine.fluZ(KEY,LV,'small',0.3,tS.meta+700,tS.meta+700)-1)<0.01, 'fluência: com folga do modo alternado, tempo = meta efetiva → z = 1');
+  ok(Engine.fluZ(KEY,LV,'mid',0.6,3000,3000)===null && Engine.fluZ(KEY,LV,'small',0.3,0,3000)===null, 'fluência: conta de tamanho médio ou sem tempo não entra');
+  ok(Engine.fluZ(KEY,LV,'small',0.3,1e9,tS.meta)===FLU_Z_MAX && Engine.fluZ(KEY,LV,'small',0.3,1,tS.meta)===FLU_Z_MIN, 'fluência: z limitado a [FLU_Z_MIN, FLU_Z_MAX]');
+
+  // 8c. registro ao vivo: estados fluente / a caminho / lento (mesmo tamanho de conta, só muda o tempo)
+  const tr = Engine.track(KEY); tr.placed = true; tr.level = LV; tr.m = 0.5;
+  const refOf = item => Engine.fluRef(KEY, item.level, item.m) * (item.goalMs / levelTimes(KEY, item.level, item.size).meta);
+  const atZ = (z, correct) => item => ({ms: refOf(item)*z, correct: correct!==false});
+  runBlock({kind:'practice', track:KEY, level:8, count:14, warmup:0}, atZ(0.9));
+  runBlock({kind:'practice', track:KEY, level:7, count:14, warmup:0}, atZ(1.15));
+  runBlock({kind:'practice', track:KEY, level:6, count:14, warmup:0}, atZ(1.7));
+  runBlock({kind:'practice', track:KEY, level:5, count:6, warmup:0}, atZ(1.0));
+  const sF = Engine.fluState(tr,8), sW = Engine.fluState(tr,7), sS = Engine.fluState(tr,6), sM = Engine.fluState(tr,5), sN = Engine.fluState(tr,3);
+  ok(sF.state==='fluent' && Math.abs(sF.z-0.9)<0.02, 'fluência: z ≈ 0,9 com acerto → fluente ('+sF.state+' '+(sF.z&&sF.z.toFixed(2))+')');
+  ok(sW.state==='way' && Math.abs(sW.z-1.15)<0.02, 'fluência: z ≈ 1,15 → a caminho ('+sW.state+')');
+  ok(sS.state==='slow' && Math.abs(sS.z-1.7)<0.03, 'fluência: z ≈ 1,7 → lento ('+sS.state+')');
+  ok(sM.state==='measuring' && sM.c===6 && sN.state==='none', 'fluência: poucas contas → medindo; nenhuma → sem dados');
+
+  // 8d. o que NÃO entra: aquecimento, nivelamento, lapso; erro e abandono contam como tentativa (sem z)
+  const before = JSON.stringify(tr.flu);
+  runBlock({kind:'practice', track:KEY, level:4, count:3+8, warmup:3}, atZ(1.0));
+  ok(!tr.flu[3] && tr.flu[4] && tr.flu[4].n===8, 'fluência: aquecimento (um level abaixo) não entra; o resto do bloco sim ('+(tr.flu[4]&&tr.flu[4].n)+')');
+  const keysBefore = Object.keys(tr.flu).join();
+  runBlock({kind:'placement', track:KEY, level:2, count:6, warmup:0}, atZ(1.0));
+  ok(Object.keys(tr.flu).join()===keysBefore && !tr.flu[2], 'fluência: nivelamento não entra');
+  {
+    const it = Engine.generateItem(KEY, 8, 0.5, {size:'small'}), n0 = tr.flu[8].n, c0 = tr.flu[8].c, z0 = tr.flu[8].z;
+    Engine.registerResult(it, 180, false, false, '1');                     // impulso < 350 ms → lapso
+    ok(tr.flu[8].n===n0, 'fluência: lapso de digitação não conta');
+    const it2 = Engine.generateItem(KEY, 8, 0.5, {size:'small'});
+    Engine.registerResult(it2, 4000, false, false, '999999');
+    ok(tr.flu[8].n===n0+1 && tr.flu[8].c===c0 && tr.flu[8].z===z0 && tr.flu[8].a<1, 'fluência: erro conta como tentativa, mas não mexe em z');
+    const it3 = Engine.generateItem(KEY, 8, 0.5, {size:'big'});
+    Engine.registerResult(it3, it3.timeoutMs, false, true, '');
+    ok(tr.flu[8].n===n0+2 && tr.flu[8].c===c0, 'fluência: abandono (tempo esgotado) conta como tentativa');
+  }
+  const itR = Engine.generateItem(KEY, 6, 0.6, {isReinforce:true}); const nR = tr.flu[6].n;
+  Engine.registerResult(itR, 2500, true, false, null);
+  ok(tr.flu[6].n===nR, 'fluência: conta de tamanho médio (reforço) não entra');
+
+  // 8e. estados: acerto baixo rebaixa "fluente"; "esfriando" por dias sem treino; sem dados
+  const now = Date.now(), DAY = 24*3600*1000;
+  tr.flu[1] = {n:40, c:30, z:0.8, a:0.55, t:now};
+  ok(Engine.fluState(tr,1,now).state==='way', 'fluência: rápido mas com acerto < 70% não é "fluente"');
+  tr.flu[2] = {n:40, c:35, z:0.8, a:0.9, t:now-20*DAY};
+  const cool = Engine.fluState(tr,2,now);
+  ok(cool.state==='fluent' && cool.cooling && cool.days===20, 'fluência: 20 dias sem treino → continua fluente, marcado como esfriando');
+
+  // 8f. só observa: nenhuma meta, XP, m, estrela ou nível muda por causa da fluência
+  const mkItems = ()=>{ const a=[]; for(let i=0;i<60;i++){ const big=i%2===0; a.push({it:Engine.generateItem('soma', 7, big?0.55:0.25, {size:big?'big':'small'}), ms:800+((i*397)%2300), ok:(i%6)!==0}); } return a; };
+  const replay = (items, stub)=>{
+    freshStore(); const t2 = Engine.track('soma'); t2.placed = true; t2.level = 7; t2.m = 0.4;
+    const keep = Engine.fluUpdate; if(stub) Engine.fluUpdate = ()=>{};
+    items.forEach(x=>Engine.registerResult(JSON.parse(JSON.stringify(x.it)), x.ms, x.ok, false, x.ok?null:'7'));
+    Engine.fluUpdate = keep;
+    return JSON.stringify({m:t2.m, xp:t2.xp, s:t2.strength, lvl:t2.level, st:t2.stars, w:t2.window.map(w=>[w.ms,w.correct,w.zone]), pw:t2.patternWeights, rf:t2.reinforce, tr:t2.testReady});
+  };
+  freshStore(); const fixed = mkItems();
+  { const probe = JSON.parse(replay(fixed,true)); ok(probe.m>0.05 && probe.m<0.95, 'fluência: (sanidade do teste) m termina no interior do level, onde qualquer interferência apareceria ('+probe.m.toFixed(2)+')'); }
+  ok(replay(fixed,false)===replay(fixed,true), 'fluência: só observa — m, XP, força, estrelas e janela idênticos com e sem o registro de fluência');
+
+  // 8g. metas realistas: a fluência NUNCA pede mais do que o que já existe, e ninguém aperta metas sem querer.
+  // BASELINE = metas-base (ms) de cada level quando a fluência entrou. Apertar uma meta em mais de 10% quebra este
+  // teste de propósito: se for intencional, confira se continua humanamente possível (ex.: 2 dígitos × 2 dígitos
+  // leva 5 s, não 1,5 s) e atualize o BASELINE junto com o README.
+  {
+    const BASELINE = {
+      soma:[1000,1400,1800,2400,2800,3000,3800,4600,4800,5800,6800,7000,8000,9400],
+      subtracao:[1100,1500,2000,2600,3000,3300,4200,4600,5200,6300,7200,8000,9200],
+      multiplicacao:[1000,1500,2000,2200,2800,3400,3800,5000,5500,9000,9500,10000,15000,17000],
+      divisao:[1200,1800,2400,2800,3800,4400,5000,6000,7000,8000,9000,10500],
+      porcentagem:[1800,2400,3000,3600,4000,5500],
+      decimais:[2000,2800,3600,3000,4200,5500],
+      fracoes:[1800,3200,3000,3500,4800,3500,4200,6000,5500,7000,8500],
+      expressoes:[3000,3800,4200,6000,5500,7000,5000,6000,7500,9000,7000,7500,8500,9500,10000],
+      equacoes:[2500,3000,3200,4000,4500,5500,5000,6000,7500,7000],
+      comparacoes:[2200,2600,3200,3000,3600,3800,3400,4200,4800],
+      base10:[1800,2300,2600,2800,3400,3200,3800,4000,4600],
+      unidades:[2000,2600,3600,2200,2200,2600,3400,3800,4200]
+    };
+    const tight = [];
+    Object.keys(TRACKS).forEach(k=>{
+      const base = BASELINE[k];
+      if(!base || base.length!==TRACKS[k].levels.length){ tight.push(k+': escada mudou (atualize o BASELINE)'); return; }
+      TRACKS[k].levels.forEach((lv,i)=>{ if(lv.goal < base[i]*0.9) tight.push(k+' Nv'+(i+1)+': '+lv.goal+' < '+base[i]); });
+    });
+    ok(tight.length===0, 'metas: nenhuma meta de level ficou mais de 10% mais apertada que o baseline ('+tight.join('; ')+')');
+    ok(levelGoalMs('multiplicacao', 8)>=4500 && levelGoalMs('multiplicacao', 10)>=8000, 'metas: 2 dígitos × 2 dígitos ≥ 4,5 s e 3 dígitos × 2 dígitos ≥ 8 s');
+    ok(Math.pow(RANK_GOAL_DECAY, RANK_MAX)>=0.69, 'metas: as patentes Mestre nunca encolhem a meta além de ~30%');
+  }
+
+  // 8h. reconstrução a partir do log = registro ao vivo (mesmas regras), inclusive no modo alternado
+  {
+    freshStore();
+    ['soma','multiplicacao'].forEach(k=>{ const x = Engine.track(k); x.placed = true; x.level = 6; x.m = 0.5; });
+    let lapseCnt = 0;
+    const play = (spec)=>{
+      Engine.beginBlock(spec); let item, g = 0;
+      while((item = Engine.nextItem()) && g++<200){
+        const force = (++lapseCnt % 7)===0, good = !force && Math.random()<0.85, ms = (!good && (force || Math.random()<0.5)) ? 200 : 900 + Math.floor(Math.random()*5000);   // um lapso garantido a cada 7 contas   // erro em 200 ms = lapso de impulso
+        const out = Engine.registerResult(item, ms, good, false, good?null:'3');
+        Session._logItem(item, ms, good, out);
+      }
+    };
+    for(let i=0;i<4;i++){ play({kind:'practice', track:'soma', level:6, count:3+8, warmup:3}); play({kind:'practice', track:'multiplicacao', level:6, count:8, warmup:0}); }
+    play({kind:'mix', track:'soma', level:6, count:20, warmup:0, parts:[{track:'soma', level:6, count:3+7, warmup:3, reinforce:false},{track:'multiplicacao', level:6, count:10, warmup:0, reinforce:false}]});
+    ['soma','multiplicacao'].forEach(k=>{
+      const t2 = Engine.track(k), live = JSON.parse(JSON.stringify(t2.flu));
+      Engine.backfillFlu(t2, Store.data.log);
+      const lv = Object.keys(live);
+      const same = lv.length>0 && lv.join()===Object.keys(t2.flu).join() && lv.every(l=>live[l].n===t2.flu[l].n && live[l].c===t2.flu[l].c
+        && Math.abs((live[l].z||0)-(t2.flu[l].z||0))<0.03 && Math.abs((live[l].a||0)-(t2.flu[l].a||0))<0.001);
+      ok(same, 'fluência: reconstruir do log dá o mesmo que o registro ao vivo ('+k+')');
+      ok(Store.data.log.some(e=>e[1]===TRACK_ORDER.indexOf(k) && e[9]===1), 'fluência: (sanidade do teste) o log tem lapsos para a reconstrução ignorar ('+k+')');
+    });
+
+    // 8i. armazenamento: dados de antes da fluência são reconstruídos uma vez; depois não mexe mais; lixo é saneado
+    const snap = JSON.parse(JSON.stringify(Store.data));
+    Object.keys(snap.tracks).forEach(k=>{ delete snap.tracks[k].flu; delete snap.tracks[k].fluInit; });
+    const old = Store.normalize(snap);
+    ok(old.tracks.soma.fluInit===true && Object.keys(old.tracks.soma.flu).length>0 && old.tracks.soma.flu[6] && old.tracks.soma.flu[6].n>0, 'armazenamento: dados sem fluência são reconstruídos do log ao carregar');
+    const again = JSON.parse(JSON.stringify(old)); again.log = [];
+    ok(Object.keys(Store.normalize(again).tracks.soma.flu).length>0, 'armazenamento: com fluInit=true não reconstrói de novo (nem apaga)');
+    const bad = JSON.parse(JSON.stringify(old));
+    bad.tracks.soma.flu = {'3':{n:'x'}, '99':{n:5,c:5,z:1,a:1,t:1}, '2':{n:5,c:99,z:-5,a:7,t:'zz'}, '4':null, '5':{n:3,c:1,z:null,a:null,t:5}};
+    const cl = Store.normalize(bad).tracks.soma.flu;
+    ok(!cl[3] && !cl[99] && !cl[4], 'armazenamento: fluência com level inválido ou lixo é descartada');
+    ok(cl[2] && cl[2].c===5 && cl[2].z===FLU_Z_MIN && cl[2].a===1 && cl[2].t===0, 'armazenamento: números fora da faixa são limitados');
+    ok(cl[5] && cl[5].z===null && cl[5].a===null, 'armazenamento: z/acerto nulos continuam nulos');
+    const stored = Store.normalize(JSON.parse(JSON.stringify(Store.data)));
+    ok(JSON.stringify(stored.tracks.soma.flu)===JSON.stringify(Store.data.tracks.soma.flu), 'armazenamento: fluência sobrevive a salvar e carregar sem mudar');
+
+    // 8j. visão do mapa
+    const fv = Analytics.fluView('soma');
+    ok(fv.levels.length===Engine.levelCount('soma') && fv.levels[5].reached && fv.levels[5].current && !fv.levels[10].reached, 'mapa: um item por level; alcançados/atual/inalcançados corretos');
+    ok(fv.measuredCount>=1 && fv.fluentCount<=fv.measuredCount && fv.reachedCount>=1, 'mapa: contagens coerentes');
+    const rep = Export.aiReport();
+    ok(rep.indexOf('Mapa de habilidades')>=0 && rep.indexOf('Fluência (')>=0 && rep.indexOf('= 1,0 é exatamente a meta')>=0, 'relatório para IA: traz o mapa de habilidades e explica a fluência');
+  }
+}
+
+/* ---------- 9. TREINADOR: Esticar / Acelerar / Manter ---------- */
+{
+  const KEY = 'multiplicacao';
+  const setup = (focus, level) => {
+    freshStore({settings:{coachFocus:focus, activeTracks:[KEY]}});
+    const tr = Engine.track(KEY); tr.placed = true; tr.level = level||5; tr.m = 0.4;
+    for(let l=1;l<tr.level;l++) tr.stars[l] = 1;
+    return tr;
+  };
+  const setFlu = (tr, l, z, s, daysAgo) => { tr.flu[l] = {n:40, c:38, z, a:0.95, t:Date.now()-(daysAgo||0)*86400000, s:s||0}; };
+  const pick = (n) => { const o = {stretch:0, sprint:0, keep:0}; for(let i=0;i<n;i++){ const c = Coach.choose(KEY); if(c) o[c.mode]++; } return o; };
+
+  // 9a. foco e casos em que o treinador não manda
+  let tr = setup('off'); ok(Coach.choose(KEY)===null, 'treinador: foco desligado não manda nada (comportamento antigo)');
+  tr = setup('auto'); tr.placed = false; ok(Coach.choose(KEY)===null, 'treinador: sem nivelamento não manda');
+  tr = setup('auto'); tr.done = true; ok(Coach.choose(KEY)===null, 'treinador: trilha concluída (Mestre) não manda');
+  tr = setup('size'); setFlu(tr, 3, 1.8, 0);
+  let p = pick(200); ok(p.stretch===200, 'foco Tamanho: só Esticar ('+JSON.stringify(p)+')');
+  tr = setup('speed'); setFlu(tr, 3, 1.8, 0);
+  p = pick(200); ok(p.stretch===0 && p.sprint>150, 'foco Velocidade: nunca Esticar ('+JSON.stringify(p)+')');
+  tr = setup('speed'); p = pick(60); ok(p.stretch===0 && p.sprint>=50, 'foco Velocidade sem nada lento: acelera o level atual mesmo assim');
+  tr = setup('auto'); setFlu(tr, 3, 1.8, 0);
+  p = pick(600); ok(p.stretch>100 && p.sprint>100, 'foco Auto: mistura Esticar e Acelerar ('+JSON.stringify(p)+')');
+  const c1 = Coach.analyze(KEY); ok(c1.sprint && c1.sprint.level===3 && c1.sprint.state==='slow', 'Auto: o Acelerar vai para o level lento já passado');
+  tr = setup('auto'); [1,2,3,4].forEach(l=>setFlu(tr, l, 0.78, 0));
+  ok(Coach.analyze(KEY).sprint===null, 'Auto: tudo fluente e o level atual sem treino → nada para acelerar');
+  tr = setup('auto'); ok(Number.isFinite(Coach.weights(KEY).w.sprint) && Number.isFinite(Coach.weights(KEY).w.stretch), 'pesos sempre finitos (sem NaN)');
+
+  // level atual sem nenhuma medida (só Esticar até aqui): depois de ~15 contas vira candidato a medir, com peso finito
+  tr = setup('auto'); [1,2,3,4].forEach(l=>setFlu(tr, l, 0.78, 0));
+  ok(Coach.analyze(KEY).sprint===null, 'sem medida e sem treino no level atual: ainda não acelera');
+  for(let i=0;i<20;i++) tr.window.push({ms:5000, correct:true, zone:'ok', lapse:false, level:5, kind:'practice', size:'small', at:Date.now(), cm:'stretch'});
+  const cm = Coach.analyze(KEY).sprint; ok(cm && cm.level===5 && Number.isFinite(cm.w) && cm.w>0, 'level atual sem medida depois de treino: Acelerar entra para medir (pessoa bem lenta não fica só no Esticar)');
+
+  // 9b. retornos decrescentes: o Acelerar reveza os levels
+  tr = setup('auto'); setFlu(tr, 3, 1.8, 0); setFlu(tr, 4, 1.7, 0);
+  setFlu(tr, 3, 1.8, 120);
+  ok(Coach.analyze(KEY).sprint.level===4, 'Acelerar reveza: level já muito acelerado perde a vez');
+
+  // 9c. Esticar: relógio folgado, não mede fluência
+  tr = setup('auto');
+  const base = Engine.generateItem(KEY, 5, 0.4, {kind:'practice', size:'small'});
+  const st = Engine.generateItem(KEY, 5, 0.4, {kind:'practice', size:'small', cmode:'stretch'});
+  ok(Math.abs(st.limitMs/base.limitMs - REACH_LIMIT_MULT) < 0.02, 'Esticar: limite = limite normal x '+REACH_LIMIT_MULT);
+  Engine.registerResult(st, st.limitMs*0.9, true, false, null);
+  ok(!tr.flu[5] || tr.flu[5].n===0, 'Esticar não entra na fluência');
+
+  // 9d. Acelerar: degrau do prazo, nunca abaixo da meta, nunca mexe em m
+  tr = setup('auto'); setFlu(tr, 4, 1.5, 0);
+  const f0 = Engine.sprintF(tr, 4);
+  ok(Math.abs(f0 - 1.5*SPRINT_F_FROM_Z) < 0.01, 'Acelerar: o prazo começa de onde a pessoa está (z x '+SPRINT_F_FROM_Z+') = '+f0.toFixed(2));
+  const sp = Engine.generateItem(KEY, 4, 0.4, {kind:'practice', size:'small', cmode:'sprint'});
+  ok(Math.abs(sp.limitMs - sp.goalMs*f0) < 5, 'Acelerar: prazo = meta x fator');
+  const m0 = tr.m; tr.sprint[4] = f0;   // fixa o degrau: a primeira conta também atualiza z, que é de onde o degrau parte
+  Engine.registerResult(sp, sp.limitMs*0.5, true, false, null);
+  ok(Math.abs(Engine.sprintF(tr,4) - (f0 - SPRINT_STEP_DOWN)) < 0.002, 'Acelerar: acerto dentro do prazo aperta o degrau');
+  ok(tr.m===m0, 'Acelerar não mexe em m');
+  const fMid = Engine.sprintF(tr,4);
+  const sp2 = Engine.generateItem(KEY, 4, 0.4, {kind:'practice', size:'small', cmode:'sprint'});
+  Engine.registerResult(sp2, sp2.limitMs*1.5, true, false, null);
+  ok(Engine.sprintF(tr,4) > fMid, 'Acelerar: estourar o prazo afrouxa o degrau');
+  tr.sprint[4] = 1.01;
+  for(let i=0;i<30;i++){ const x = Engine.generateItem(KEY, 4, 0.4, {kind:'practice', size:'small', cmode:'sprint'}); Engine.registerResult(x, 100, true, false, null); const ss = tr.flu[4].s; setFlu(tr, 4, 1.5, ss); }   // z preso em 1,5: segue não fluente
+  ok(Engine.sprintF(tr,4)===1, 'Acelerar: nunca fica abaixo de 1,0 x meta ('+Engine.sprintF(tr,4)+')');
+  ok(tr.flu[4].s>=30, 'Acelerar: conta os itens de Acelerar na fluência');
+  tr.sprint[4] = 99; ok(Engine.sprintF(tr,4)===SPRINT_F_MAX, 'Acelerar: prazo limitado ao teto');
+
+  // 9d2. degrau aberto: fluente desce abaixo da meta, mas só até 0,8 x meta; quem não é fluente fica em 1,0
+  tr = setup('auto'); [1,2,3].forEach(l=>setFlu(tr, l, 0.78, 0)); setFlu(tr, 4, 0.9, 0); tr.sprint[4] = 1.0;
+  ok(Engine.sprintMin(tr,4)===0.8, 'degrau aberto: fluente com acerto alto pode ir até 0,8 x meta');
+  ok(Coach.analyze(KEY).sprint && Coach.analyze(KEY).sprint.state==='fluent', 'degrau aberto: fluente com folga ainda recebe Acelerar (peso baixo)');
+  for(let i=0;i<40;i++){ const x = Engine.generateItem(KEY, 4, 0.4, {kind:'practice', size:'small', cmode:'sprint'}); Engine.registerResult(x, 50, true, false, null); }
+  ok(Math.abs(Engine.sprintF(tr,4)-0.8)<0.001, 'degrau aberto: tem teto, para em 0,8 x meta ('+Engine.sprintF(tr,4)+')');
+  tr.flu[4].a = 0.6; ok(Engine.sprintMin(tr,4)===1.0, 'degrau aberto: acerto baixo volta ao piso de 1,0 x meta');
+  tr = setup('auto'); setFlu(tr, 4, 1.2, 0); ok(Engine.sprintMin(tr,4)===1.0, 'degrau aberto: não fluente fica em 1,0 x meta');
+  tr = setup('auto'); setFlu(tr, 4, 0.79, 0); [1,2,3].forEach(l=>setFlu(tr, l, 0.79, 0));
+  ok(Coach.analyze(KEY).sprint===null, 'degrau aberto: quem já está no teto não recebe mais Acelerar');
+
+  // 9e. dívida de fluência trava o avanço, e o Acelerar paga
+  tr = setup('auto', 6); setFlu(tr, 2, 1.9, 0); setFlu(tr, 3, 1.8, 0);
+  ok(Engine.fluDebt(tr)===2 && Engine.debtBlocked(tr), 'dívida: dois levels passados lentos travam o avanço');
+  ok(Engine.canClimb(tr, KEY)===false || Engine.canClimb(KEY)===false, 'dívida: bloqueia a subida por prova');
+  const wb = Coach.weights(KEY); ok(wb.w.stretch===0 && wb.w.sprint>0, 'dívida: sem Esticar enquanto travado, só Acelerar');
+  setFlu(tr, 3, 1.8, SPRINT_ESCAPE_ITEMS);
+  ok(Engine.fluDebt(tr)===1 && !Engine.debtBlocked(tr), 'dívida: Acelerar suficiente quita o level mesmo sem ficar fluente');
+  tr = setup('off', 6); setFlu(tr, 2, 1.9, 0); setFlu(tr, 3, 1.8, 0);
+  ok(!Engine.debtBlocked(tr), 'dívida: com o treinador desligado nunca trava');
+
+  // 9f. Manter: level passado que esfriou
+  tr = setup('auto', 6); setFlu(tr, 2, 0.9, 0, 30); setFlu(tr, 3, 0.9, 0, 3);
+  const an = Coach.analyze(KEY); ok(an.keep && an.keep.level===2 && an.keep.days>=14, 'Manter: escolhe o level passado parado há 14+ dias');
+  setFlu(tr, 2, 0.9, 0, 5); ok(Coach.analyze(KEY).keep===null, 'Manter: nada esfriado → nada a manter');
+  tr = setup('auto', 6); setFlu(tr, 2, 0.9, 0, 30);
+  Engine.beginBlock({kind:'practice', track:KEY, level:2, count:20, warmup:0, cmode:'keep'});
+  let kc = 0; { let it; while((it = Engine.nextItem()) && kc<50){ ok(it.m>=0.29 && it.m<=0.71, 'Manter usa m fixo (metade pequena 0,3 / grande 0,7), veio '+it.m); kc++; Engine.registerResult(it, 3000, true, false, null); } }
+  ok(kc>0, 'Manter gera contas');
+
+  // 9f2. retenção espaçada: o intervalo dobra quando o Manter vai bem, encolhe quando vai mal
+  tr = setup('auto', 6); setFlu(tr, 2, 0.9, 0, 20);
+  ok(Engine.keepInterval(tr,2)===14 && Engine.fluState(tr,2).cooling, 'espaçada: intervalo inicial 14 dias, 20 dias parado = esfriando');
+  const keepRun = (lv, ms) => { for(let i=0;i<KEEP_EVAL_N;i++){ const x = Engine.generateItem(KEY, lv, 0.5, {kind:'practice', size:'small', cmode:'keep'}); Engine.registerResult(x, ms(x), true, false, null); } };
+  keepRun(2, x=>x.goalMs*0.7); ok(Engine.keepInterval(tr,2)===28, 'espaçada: Manter bem-sucedido dobra o intervalo (14 → 28)');
+  setFlu(tr, 2, 0.9, 0, 20); ok(!Engine.fluState(tr,2).cooling && Coach.analyze(KEY).keep===null, 'espaçada: 20 dias parado já não esfria com intervalo de 28');
+  keepRun(2, x=>x.goalMs*0.7); keepRun(2, x=>x.goalMs*0.7); keepRun(2, x=>x.goalMs*0.7); keepRun(2, x=>x.goalMs*0.7); keepRun(2, x=>x.goalMs*0.7);
+  ok(Engine.keepInterval(tr,2)===KEEP_D_MAX, 'espaçada: o intervalo tem teto ('+Engine.keepInterval(tr,2)+')');
+  keepRun(2, x=>x.limitMs*1.6); ok(Engine.keepInterval(tr,2)===Math.round(KEEP_D_MAX/2), 'espaçada: Manter ruim encolhe pela metade');
+  for(let i=0;i<8;i++) keepRun(2, x=>x.limitMs*1.6);
+  ok(Engine.keepInterval(tr,2)===KEEP_D_MIN, 'espaçada: o intervalo tem piso ('+Engine.keepInterval(tr,2)+')');
+  tr = setup('auto', 6); setFlu(tr, 2, 0.9, 0, 20); keepRun(3, x=>x.goalMs*0.7);
+  ok(Engine.keepInterval(tr,2)===14, 'espaçada: o intervalo é por level');
+  const kn = Store.normalize(Object.assign(JSON.parse(JSON.stringify(Store.normalize({}))), {})); const sd = JSON.parse(JSON.stringify(kn));
+  sd.tracks.soma = Object.assign(sd.tracks.soma||{}, {placed:true, fluInit:true, keep:{'2':{d:9999,n:50,h:70}, '3':{d:1,n:0,h:0}, '99':{d:20}, '4':'x'}});
+  const kc2 = Store.normalize(sd).tracks.soma.keep;
+  ok(kc2[2].d===KEEP_D_MAX && kc2[2].n<KEEP_EVAL_N && kc2[2].h<=kc2[2].n && kc2[3].d===KEEP_D_MIN && !kc2[99] && !kc2[4], 'armazenamento: intervalos de retenção limitados e lixo descartado');
+
+  // 9g. provas: relógio folgado só com treinador ligado
+  tr = setup('auto'); const tOn = Engine.generateItem(KEY, 5, 0.5, {kind:'test', size:'small'});
+  tr = setup('off'); const tOff = Engine.generateItem(KEY, 5, 0.5, {kind:'test', size:'small'});
+  ok(Math.abs(tOn.limitMs/tOff.limitMs - REACH_LIMIT_MULT) < 0.02, 'provas: com treinador o relógio tem folga '+REACH_LIMIT_MULT+'x, desligado é o antigo');
+
+  // 9h. armazenamento
+  const raw = {settings:{coachFocus:'lixo'}, tracks:{multiplicacao:{placed:true, fluInit:true, level:5, sprint:{'3':0.2, '4':9, '99':1.5, '5':'x'}, flu:{'3':{n:5,c:5,z:1,a:1,t:1,s:-4}}}}};
+  const seed = JSON.parse(JSON.stringify(Store.normalize({}))); seed.settings.coachFocus = 'lixo';
+  seed.tracks.soma = Object.assign(seed.tracks.soma||{}, raw.tracks.multiplicacao);
+  const nz = Store.normalize(seed);
+  ok(nz.settings.coachFocus==='auto', 'armazenamento: foco inválido volta para auto');
+  const sn = nz.tracks.soma.sprint;
+  ok(sn[3]===SPRINT_F_FLOOR && sn[4]===SPRINT_F_MAX && sn[99]===undefined && sn[5]===undefined, 'armazenamento: degraus do Acelerar limitados e lixo descartado');
+  ok(nz.tracks.soma.flu[3] && !(nz.tracks.soma.flu[3].s<0), 'armazenamento: contagem de Acelerar nunca negativa');
+  ok(Store.normalize({}).settings.coachFocus==='auto', 'padrão: foco Auto');
+  ['size','speed','off','auto'].forEach(f=> ok(Store.normalize({settings:{coachFocus:f}}).settings.coachFocus===f, 'armazenamento: foco '+f+' é mantido'));
+
+  // 9j. escada aberta: levels novos no fim de Soma/Subtração/Multiplicação/Divisão
+  ['soma','subtracao','multiplicacao','divisao'].forEach(k=>{
+    ok(TRACKS[k].levels.length>EXT_BASE[k], k+': a escada ganhou levels depois do antigo fim ('+EXT_BASE[k]+' → '+TRACKS[k].levels.length+')');
+    let bad = 0, maxItemLimit = 0;
+    for(let L=EXT_BASE[k]+1; L<=TRACKS[k].levels.length; L++){
+      ok(TRACKS[k].levels[L-1].goal>=TRACKS[k].levels[EXT_BASE[k]-1].goal*0.7, k+' L'+L+': meta não é menor que a do antigo topo');
+      for(const m of [0,0.5,1]) for(let i=0;i<60;i++){
+        freshStore({settings:{coachFocus:'auto', activeTracks:[k]}});
+        const it = Engine.generateItem(k, L, m, {kind:'practice', size: i%2?'big':'small'});
+        const st = Engine.generateItem(k, L, m, {kind:'practice', size:'big', cmode:'stretch'});
+        if(!Number.isFinite(it.answer) || it.timeoutMs < it.limitMs*1.5 || st.timeoutMs < st.limitMs*1.3) bad++;
+        maxItemLimit = Math.max(maxItemLimit, st.limitMs);
+      }
+    }
+    ok(bad===0, k+': levels novos geram contas válidas e o tempo-limite de abandono sempre passa do limite ('+bad+' ruins, maior limite '+maxItemLimit+' ms)');
+  });
+  // migração: quem tinha concluído a trilha antes da expansão reabre no 1º level novo, sem perder as estrelas
+  { const st = {}; for(let l=1;l<=EXT_BASE.soma;l++) st[l]=3;
+    const raw = JSON.parse(JSON.stringify(Store.normalize({}))); raw.tracks.soma = {ladder:2, placed:true, level:EXT_BASE.soma, done:true, rank:3, xp:50, stars:st};
+    const o = Store.normalize(raw).tracks.soma;
+    ok(o.done===false && o.level===EXT_BASE.soma+1 && o.rank===0 && o.stars[EXT_BASE.soma]===3 && o.nlev===TRACKS.soma.levels.length, 'escada aberta: trilha concluída antes reabre no 1º level novo ('+o.level+') e mantém as estrelas');
+    const o2 = Store.normalize(JSON.parse(JSON.stringify({tracks:{soma:Object.assign({}, o, {done:true, rank:1, level:TRACKS.soma.levels.length, stars:Object.assign({}, o.stars, {12:2,13:2,14:2})})}}))).tracks.soma;
+    ok(o2.done===true, 'escada aberta: depois de migrada, concluir de verdade não reabre de novo');
+    const raw2 = JSON.parse(JSON.stringify(Store.normalize({}))); raw2.tracks.soma = {ladder:2, placed:true, level:4, done:false, stars:{1:3}};
+    ok(Store.normalize(raw2).tracks.soma.level===4, 'escada aberta: quem estava no meio da trilha não muda de level');
+  }
+  ok(Engine.startLevel('multiplicacao')<=5, 'escada aberta: o nivelamento inicial não sobe por causa dos levels novos');
+
+  // 9i. realismo
+  tr = setup('auto', 8); for(let l=1;l<8;l++) setFlu(tr, l, 3.5, 0);
+  ok(Engine.sprintF(tr, 3) <= SPRINT_F_MAX && Engine.sprintF(tr, 3) >= SPRINT_F_MIN, 'realismo: pessoa muito lenta recebe prazo folgado (<= '+SPRINT_F_MAX+'x meta)');
+  ok(Coach.weights(KEY).w.sprint>0, 'realismo: pessoa lenta sempre tem Acelerar para sair da dívida');
+}
+
+
+/* ---------- 10. BENCHMARK QUINZENAL ---------- */
+{
+  freshStore({settings:{coachFocus:'auto'}});
+  ['soma','multiplicacao'].forEach(k=>{ const x = Engine.track(k); x.placed = true; x.level = 8; });
+  Engine.track('subtracao').placed = false; Engine.track('divisao').placed = false;
+  Store.data.player.items = 400;
+  // 10a. contas fixas: mesma semente → mesma conta; Math.random volta ao normal
+  const rnd0 = Math.random;
+  const a1 = Benchmark.makeItem('multiplicacao', 7, 1), a2 = Benchmark.makeItem('multiplicacao', 7, 1), a3 = Benchmark.makeItem('multiplicacao', 7, 2), a4 = Benchmark.makeItem('soma', 7, 1);
+  ok(a1.a===a2.a && a1.b===a2.b && a1.answer===a2.answer && a1.exprText===a2.exprText, 'benchmark: a mesma âncora gera sempre a mesma conta');
+  ok(a1.answer!==a3.answer || a1.a!==a3.a, 'benchmark: contas diferentes da mesma âncora são diferentes');
+  ok(Math.random===rnd0, 'benchmark: Math.random é restaurado depois de gerar');
+  let same = true; for(let i=0;i<40;i++){ const x = Benchmark.makeItem('soma', 6, i%3), y = Benchmark.makeItem('soma', 6, i%3); if(x.answer!==y.answer || x.a!==y.a) same = false; }
+  ok(same, 'benchmark: determinismo em 40 repetições');
+  ok(a1.goalMs===levelTimes('multiplicacao',7,'big',0).meta || a1.goalMs===levelTimes('multiplicacao',7,'small',0).meta, 'benchmark: meta de referência sem patente (fixa)');
+  ok(a1.timeoutMs>a1.limitMs, 'benchmark: abandono só depois do limite');
+  // 10b. plano
+  ok(JSON.stringify(Benchmark.anchors('soma'))==='[4,7]' || JSON.stringify(Benchmark.anchors('soma'))==='[4,7,10]', 'benchmark: âncoras fixas na escada original e só as já alcançadas ('+JSON.stringify(Benchmark.anchors('soma'))+')');
+  ok(Benchmark.anchors('soma').every(l=>l<=8), 'benchmark: nenhuma âncora além do level alcançado');
+  const plan = Benchmark.buildPlan();
+  ok(plan.length===Benchmark.anchors('soma').length*3 + Benchmark.anchors('multiplicacao').length*3 && plan.every(p=>['soma','multiplicacao'].includes(p.key)), 'benchmark: plano só tem trilhas niveladas ('+plan.length+' contas)');
+  ok(plan.slice(0,4).map(p=>p.key).join()==='soma,multiplicacao,soma,multiplicacao', 'benchmark: trilhas intercaladas');
+  Engine.track('soma').level = 2; Engine.track('soma').done = false;
+  ok(JSON.stringify(Benchmark.anchors('soma'))==='[2]', 'benchmark: quem ainda não chegou na 1ª âncora usa o level atual');
+  Engine.track('soma').level = 8;
+  // 10c. conta
+  const recs = [
+    {key:'soma', level:4, ok:true, ms:2000, z:1.0}, {key:'soma', level:4, ok:true, ms:3000, z:1.5}, {key:'soma', level:4, ok:false, ms:9000, z:null},
+    {key:'soma', level:7, ok:true, ms:4000, z:0.8}
+  ];
+  const r1 = Benchmark.compute(recs);
+  ok(r1.n===4 && r1.c===3 && r1.tracks.soma.a[4].c===2 && r1.tracks.soma.a[4].n===3 && r1.tracks.soma.a[4].ms===2500, 'benchmark: acertos e mediana de ms só dos acertos');
+  ok(Math.abs(r1.z-1.0)<1e-9 && r1.tracks.soma.acc===0.75, 'benchmark: z mediano e acerto');
+  const prev = {t:1, tracks:{soma:{a:{4:{ms:5000}, 7:{ms:4000}}}}, acc:0.5};
+  const cmp = Benchmark.compare(r1, prev);
+  ok(cmp && Math.abs(cmp.ratio-_benchMedian([0.5,1]))<1e-9 && cmp.anchors===2, 'benchmark: razão mediana de ms nas âncoras em comum');
+  ok(Benchmark.compare(r1, null)===null && Benchmark.compare(r1, {tracks:{multiplicacao:{a:{4:{ms:100}}}}})===null, 'benchmark: sem base em comum não compara');
+  ok(Benchmark.fmtDelta(0.9).indexOf('10')>=0 && Benchmark.fmtDelta(1.2).indexOf('20')>=0, 'benchmark: texto do delta');
+  // 10d. lembrete quinzenal
+  Store.data.bench = []; Store.data.player.items = 50; ok(!Benchmark.due(), 'benchmark: não cobra o primeiro antes de treinar um pouco');
+  Store.data.player.items = 400; ok(Benchmark.due(), 'benchmark: cobra o primeiro depois de treinar');
+  const nowT = Date.now(); Store.data.bench = [{t:nowT-5*86400000, tracks:{}, n:1, c:1, z:1, acc:1}];
+  ok(!Benchmark.due(nowT) && Benchmark.daysSince(nowT)===5, 'benchmark: 5 dias depois, ainda não é hora');
+  ok(Benchmark.due(nowT+10*86400000), 'benchmark: 15 dias depois, é hora');
+  // 10e. executar de verdade não mexe no progresso
+  Store.data.bench = [];
+  const snap = () => JSON.stringify({tracks:Store.data.tracks, player:Store.data.player, log:Store.data.log, events:Store.data.events, history:Store.data.history, streak:Store.data.streak});
+  const s0 = snap();
+  const bNoop = ()=>{}, bFake = {classList:{add(){},remove(){},toggle(){},contains(){return false;}}, style:{setProperty(){}}, dataset:{}, textContent:'', innerHTML:'', onclick:null, disabled:false, appendChild(){}, replaceChildren(){}};
+  const bGet = document.getElementById, bAll = document.querySelectorAll, bQ = document.querySelector, bUI = Object.assign({}, UI);
+  document.getElementById = ()=>Object.assign({}, bFake, {dataset:{}}); document.querySelectorAll = ()=>[]; document.querySelector = ()=>null;
+  Object.assign(UI, {resetTraining:bNoop, showScreen:bNoop, setBlockChip:bNoop, pushPulse:bNoop, flashAnswer:bNoop, clearAnswerFeedback:bNoop, showCorrectAnswer:bNoop, showHint:bNoop,
+    updateAnswerDisplay:bNoop, setKeypadMode:bNoop, hideOverlays:bNoop, toast:bNoop, renderQuestion:(item,ready)=>{ ready(); }});
+  Benchmark.start();
+  ok(Benchmark.active && UI.ctl()===Benchmark && !Session.active && !FreeMode.active, 'benchmark: ativo e o teclado vai para ele');
+  let guard = 0, k = 0;
+  while(Benchmark.active && guard++<80){
+    const it = Benchmark.current; if(!it) break;
+    if(k++%5===4){ String(99999999).split('').forEach(ch=>Benchmark.submitDigit(ch)); Benchmark.evaluate(); if(Benchmark.awaitingNext) Benchmark.evaluate(); }
+    else { String(it.answer).replace('.',',').split('').forEach(ch=>Benchmark.submitDigit(ch==='-'?'sign':ch===','?'dec':ch)); if(!Benchmark.answering) Benchmark.evaluate(); await sleep(Store.data.settings.gapMs+5); }
+  }
+  ok(!Benchmark.active && Store.data.bench.length===1, 'benchmark: terminou e gravou exatamente um resultado');
+  const br = Store.data.bench[0];
+  ok(br.n===plan.length && br.c>=Math.floor(plan.length*0.6) && br.c<br.n, 'benchmark: resultado coerente com as respostas dadas ('+br.c+'/'+br.n+')');
+  ok(snap()===s0, 'benchmark: não mexe em trilhas, XP, log, eventos, histórico nem sequência');
+  // sair no meio não grava
+  Benchmark.start(); Benchmark.exit(); ok(!Benchmark.active && Store.data.bench.length===1, 'benchmark: sair no meio não grava nada');
+  document.getElementById = bGet; document.querySelectorAll = bAll; document.querySelector = bQ; Object.keys(bUI).forEach(k=>{ UI[k] = bUI[k]; });
+  { const keepB = Store.data.bench.slice(); for(let i=0;i<BENCH_KEEP+8;i++) Benchmark.save({t:1000+i, v:1, n:1, c:1, z:1, acc:1, tracks:{}}); ok(Store.data.bench.length===BENCH_KEEP && Store.data.bench[BENCH_KEEP-1].t===1000+BENCH_KEEP+7, 'benchmark: guarda só os últimos '+BENCH_KEEP+' resultados'); Store.data.bench = keepB; }
+  // 10f. armazenamento
+  const sd = JSON.parse(JSON.stringify(Store.normalize({}))); sd.bench = [
+    {t:5, tracks:{soma:{n:9, c:99, a:{4:{n:3, c:7, ms:-5, z:999}, 99:{n:1}}, z:2, acc:5}, lixo:{}}, n:9, c:50, z:'x', acc:2},
+    {t:0, n:1}, 'x', {t:3, tracks:null, n:2, c:1, z:1, acc:0.5}
+  ];
+  const sb = Store.normalize(sd).bench;
+  ok(sb.length===2 && sb[0].t===3 && sb[1].t===5, 'armazenamento: benchmarks inválidos descartados e ordenados');
+  ok(sb[1].tracks.soma && !sb[1].tracks.lixo && sb[1].tracks.soma.c<=sb[1].tracks.soma.n && sb[1].tracks.soma.a[4].c<=3 && sb[1].tracks.soma.a[4].ms===0 && sb[1].tracks.soma.a[4].z===50 && !sb[1].tracks.soma.a[99] && sb[1].c<=sb[1].n && sb[1].z===null && sb[1].acc===1, 'armazenamento: números limitados e trilha/level inválidos descartados');
+  const many = []; for(let i=1;i<=60;i++) many.push({t:i, n:1, c:1, z:1, acc:1, tracks:{}});
+  sd.bench = many; ok(Store.normalize(sd).bench.length===BENCH_KEEP, 'armazenamento: guarda só os últimos '+BENCH_KEEP);
+  ok(Array.isArray(Store.normalize({}).bench) && Store.normalize({}).bench.length===0, 'padrão: sem benchmarks');
+}
+
+
+/* ---------- 11. GARGALOS (grafo de dependências) ---------- */
+{
+  const setupB = (focus, lv) => {
+    freshStore({settings:{coachFocus:focus, activeTracks:['soma','subtracao','multiplicacao','divisao']}});
+    Engine.activeKeys().forEach(k=>{ const tr = Engine.track(k); tr.placed = true; tr.level = lv[k]||5; for(let l=1;l<tr.level;l++) tr.stars[l] = 1; });
+  };
+  const setF = (k, l, z) => { Engine.track(k).flu[l] = {n:40, c:38, z, a:0.95, t:Date.now(), s:0}; };
+  // 11a. equilibrado: ninguém segura ninguém
+  setupB('auto', {soma:6, subtracao:6, multiplicacao:6, divisao:6});
+  ok(Coach.bottlenecks().length===0, 'gargalo: trilhas equilibradas não têm gargalo');
+  // 11b. soma muito atrás de multiplicação/subtração → gargalo de tamanho
+  setupB('auto', {soma:2, subtracao:9, multiplicacao:11, divisao:4});
+  let bn = Coach.bottlenecks(); const bs = bn.find(b=>b.prereq==='soma');
+  ok(bs && bs.kind==='size' && bs.holds.includes('multiplicacao') && bs.holds.includes('subtracao') && bs.severity>0 && bs.severity<=1, 'gargalo: base muito atrás é apontada (tamanho) e diz quem ela segura ('+JSON.stringify(bs&&bs.holds)+')');
+  ok(bn[0].severity>=bn[bn.length-1].severity, 'gargalo: ordenados por gravidade');
+  ok(!bn.some(b=>b.prereq==='divisao' && b.holds.includes('soma')), 'gargalo: dependência não é simétrica (soma não depende de divisão)');
+  ok(Coach.trackBoost('soma')>0 && Coach.trackBoost('multiplicacao')===0, 'gargalo: só a trilha-base ganha peso de sorteio');
+  ok(Coach.trackBoost('soma')<=BOTTLE_BOOST+1e-9, 'gargalo: peso de sorteio limitado');
+  // 11c. o reforço vai para o modo certo e só no foco Auto
+  const wAuto = Coach.weights('soma').w;
+  setupB('auto', {soma:5, subtracao:5, multiplicacao:5, divisao:5}); const wBase = Coach.weights('soma').w;
+  ok(wAuto.stretch>wBase.stretch, 'gargalo (tamanho): Esticar pesa mais na trilha-base');
+  setupB('size', {soma:2, subtracao:9, multiplicacao:11, divisao:4}); ok(Coach.weights('soma').w.stretch===1, 'gargalo: foco Tamanho não é alterado pelo gargalo');
+  setupB('speed', {soma:2, subtracao:9, multiplicacao:11, divisao:4}); ok(Coach.weights('soma').w.stretch===0, 'gargalo: foco Velocidade não é alterado pelo gargalo');
+  setupB('off', {soma:2, subtracao:9, multiplicacao:11, divisao:4}); ok(Coach.bottlenecks().length===0 && Coach.trackBoost('soma')===0, 'gargalo: treinador desligado não vê gargalo');
+  // 11d. velocidade: base lenta nos levels passados enquanto quem depende já avançou
+  setupB('auto', {soma:8, subtracao:8, multiplicacao:8, divisao:8});
+  for(let l=1;l<8;l++) setF('soma', l, 1.9);
+  bn = Coach.bottlenecks(); const bv = bn.find(b=>b.prereq==='soma');
+  ok(bv && bv.kind==='speed' && bv.speed===1 && bv.size===0, 'gargalo (velocidade): base lenta nos levels passados ('+JSON.stringify(bv&&{k:bv.kind,s:bv.speed})+')');
+  const wS = Coach.weights('soma'); setupB('auto', {soma:8, subtracao:8, multiplicacao:8, divisao:8}); for(let l=1;l<8;l++) setF('soma', l, 1.9);
+  Coach.bottlenecks(); ok(wS.w.sprint>0, 'gargalo (velocidade): Acelerar tem peso na trilha-base');
+  for(let l=1;l<8;l++) setF('soma', l, 0.9); ok(Coach.bottlenecks().length===0, 'gargalo: base fluente não segura ninguém');
+  // 11e. só trilhas ativas e niveladas contam
+  setupB('auto', {soma:2, subtracao:9, multiplicacao:11, divisao:4});
+  Engine.track('soma').placed = false; ok(!Coach.bottlenecks().some(b=>b.prereq==='soma'), 'gargalo: base sem nivelamento não entra');
+  Engine.track('soma').placed = true; Engine.track('multiplicacao').placed = false; Engine.track('subtracao').placed = false;
+  ok(!Coach.bottlenecks().some(b=>b.prereq==='soma'), 'gargalo: quem depende e não está nivelado não gera gargalo');
+  // 11f. no sorteio de trilhas a base aparece mais
+  setupB('auto', {soma:2, subtracao:9, multiplicacao:11, divisao:10});
+  const cnt = {}; for(let i=0;i<4000;i++){ const k = Engine.pickTrack(Engine.activeKeys(), null, {}); cnt[k] = (cnt[k]||0)+1; }
+  setupB('off', {soma:2, subtracao:9, multiplicacao:11, divisao:10});
+  const cnt0 = {}; for(let i=0;i<4000;i++){ const k = Engine.pickTrack(Engine.activeKeys(), null, {}); cnt0[k] = (cnt0[k]||0)+1; }
+  ok(cnt.soma > cnt0.soma*1.1, 'gargalo: a trilha-base é sorteada mais vezes ('+cnt.soma+' contra '+cnt0.soma+' sem treinador)');
+  // 11g. consistência do grafo e relatório
+  ok(Object.keys(TRACK_DEPS).every(k=>TRACKS[k] && TRACK_DEPS[k].every(p=>TRACKS[p] && p!==k)), 'grafo: toda dependência aponta para uma trilha existente e diferente');
+  const seen = {}; let cyc = false; const visit = (k, path) => { if(path.includes(k)) cyc = true; (TRACK_DEPS[k]||[]).forEach(p=>visit(p, path.concat(k))); }; Object.keys(TRACK_DEPS).forEach(k=>visit(k, []));
+  ok(!cyc, 'grafo: sem ciclos');
+  setupB('auto', {soma:2, subtracao:9, multiplicacao:11, divisao:4}); Store.data.bench = [{t:Date.now(), v:1, n:3, c:3, z:1.1, acc:1, tracks:{soma:{n:3, c:3, a:{}, z:1.1, acc:1}}}];
+  const rep2 = Export.aiReport();
+  ok(rep2.indexOf('## Gargalos entre trilhas')>=0 && rep2.indexOf('| Soma |')>=0 && rep2.indexOf('## Benchmark quinzenal')>=0, 'relatório para IA: traz gargalos e benchmark');
+}
+
 
 })(ok, sleep);
 `;

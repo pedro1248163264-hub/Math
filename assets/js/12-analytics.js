@@ -81,6 +81,25 @@ const Analytics = {
     }
     return out;
   },
+  // Mapa de habilidades de uma trilha: um item por level com os dois selos.
+  //   Domínio  = estrelas (passou o level, como sempre foi).
+  //   Fluência = Engine.fluState (velocidade corrigida pelo tamanho; 1,0 = na meta do level).
+  // `reached` = level já conquistado ou em andamento (os de cima ainda não existem para a pessoa).
+  fluView(key, now){
+    const tr = Engine.track(key), n = Engine.levelCount(key);
+    const levels = [];
+    for(let l=1;l<=n;l++){
+      const stars = tr.stars[l]||0, enabled = Engine.isLevelEnabled(tr, l);
+      const current = tr.placed && !tr.done && l===tr.level;
+      const reached = tr.placed && (stars>=1 || current || tr.done);
+      const f = Engine.fluState(tr, l, now);
+      levels.push({level:l, name:levelName(key,l), stars, enabled, current, reached, state:f.state, z:f.z, acc:f.acc, n:f.n, c:f.c,
+        days:f.days, cooling:f.cooling});
+    }
+    const measured = levels.filter(x=>x.reached && x.enabled && ['fluent','way','slow'].includes(x.state));
+    return {key, levels, reachedCount:levels.filter(x=>x.reached && x.enabled).length,
+      measuredCount:measured.length, fluentCount:measured.filter(x=>x.state==='fluent').length};
+  },
   // Visão de uma trilha para a UI (level, barra, estrelas, meta x mediana recente).
   trackView(key){
     const tr = Engine.track(key), n = Engine.levelCount(key);

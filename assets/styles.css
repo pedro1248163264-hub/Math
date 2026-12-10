@@ -762,3 +762,67 @@ html[data-visual-theme="minimal"] .export-notice .en-ic{
   background:rgba(139,92,246,0.12);
 }
 html[data-visual-theme="minimal"] .cta{box-shadow:none;}
+
+/* ===================== FLUÊNCIA: selos na escada e Mapa de habilidades ===================== */
+.lad i.flu{display:block; font-style:normal; font-size:0.66rem; line-height:1.25; color:var(--dim);}
+.lad i.flu.f-fluent{color:var(--good);}
+.lad i.flu.f-way{color:var(--gold);}
+.lad i.flu.f-slow{color:var(--bad);}
+.lad-legend{font-size:0.68rem; color:var(--dim); line-height:1.4; margin:2px 0 4px;}
+
+.map-sub{font-size:0.76rem; color:var(--dim); line-height:1.45; margin:0 0 6px;}
+.map-track{padding:12px 0; border-top:1px solid var(--border);}
+.map-track:first-of-type{border-top:0;}
+.map-head{display:flex; align-items:center; gap:8px; margin-bottom:8px;}
+.map-head b{font-size:0.9rem;}
+.map-head .sub{margin-left:auto; font-family:var(--font-num); font-size:0.7rem; color:var(--dim);}
+.map-cells{display:flex; flex-wrap:wrap; gap:5px;}
+.map-cell{
+  width:36px; min-height:42px; padding:4px 0; border-radius:9px; border:1.5px solid var(--border); background:var(--surface-2);
+  color:var(--text); font-family:var(--font-num); display:flex; flex-direction:column; align-items:center; justify-content:center;
+  line-height:1.15; cursor:pointer;
+}
+.map-cell b{font-size:0.82rem;}
+.map-cell i{font-style:normal; font-size:0.72rem; min-height:0.9em; color:var(--dim);}
+.map-cell.cur{border-color:var(--c);}
+.map-cell.unr{opacity:0.35; border-style:dashed; cursor:default;}
+.map-cell.dis{opacity:0.3; filter:grayscale(1);}
+.map-cell.cool{border-bottom:2px dashed var(--muted);}
+.map-cell.sel{outline:2px solid var(--accent); outline-offset:1px;}
+.map-cell.f-fluent{background:rgba(34,197,94,0.16);} .map-cell.f-fluent i{color:var(--good);}
+.map-cell.f-way{background:rgba(245,158,11,0.15);} .map-cell.f-way i{color:var(--gold);}
+.map-cell.f-slow{background:rgba(239,68,68,0.14);} .map-cell.f-slow i{color:var(--bad);}
+.map-detail{margin-top:10px; padding:12px 14px; border-radius:12px; background:var(--surface-2); font-size:0.84rem; line-height:1.5; color:var(--muted);}
+.map-detail b{color:var(--text);}
+.map-detail .md-title{color:var(--text); margin-bottom:4px;}
+.map-detail .md-sub{font-size:0.74rem; color:var(--dim); margin-top:4px;}
+.map-legend{margin-top:8px; font-size:0.72rem; color:var(--dim);}
+.dot{display:inline-block; width:0.72em; height:0.72em; border-radius:50%; box-sizing:border-box; vertical-align:-0.05em;}
+.d-fluent{background:var(--good);}
+.d-way{border:1.5px solid var(--gold); background:linear-gradient(90deg, var(--gold) 50%, transparent 50%);}
+.d-slow{border:1.5px solid var(--bad);}
+
+/* ===================== TREINADOR ===================== */
+.coach-chips{display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 10px;}
+.coach-chip{padding:7px 12px; border-radius:999px; border:1.5px solid var(--border); background:var(--surface-2); color:var(--muted); font-size:0.78rem; cursor:pointer;}
+.coach-chip.on{border-color:var(--accent); color:var(--text); background:rgba(124,92,255,0.16);}
+.coach-line{display:flex; align-items:center; gap:10px; padding:7px 0; font-size:0.84rem; line-height:1.35; color:var(--muted);}
+.coach-line b{color:var(--text);}
+.coach-line .cm-stretch{color:var(--accent);} .coach-line .cm-sprint{color:var(--gold);} .coach-line .cm-keep{color:var(--good);}
+.coach-note{font-size:0.76rem; color:var(--dim); line-height:1.4; margin:8px 0 0;}
+
+/* ---- benchmark ---- */
+.bench-card{display:flex; flex-direction:column; gap:8px; margin-top:10px;}
+.bench-card.due{border-color:var(--accent,#6366F1);}
+.bench-due{font-size:0.85rem; font-weight:600;}
+#screen-training.bench .free-bar{display:none;}
+.bench-sum{text-align:center;}
+.bench-big{font-family:var(--font-num); font-weight:800; font-size:2.2rem;}
+.bench-lbl{font-size:0.75rem; color:var(--dim); margin-bottom:8px;}
+.bench-row{display:flex; justify-content:space-between; gap:10px; padding:5px 0; font-size:0.85rem; border-top:1px solid var(--border);}
+.bench-row:first-of-type{border-top:0;}
+.bench-row b{white-space:nowrap;}
+.bench-th{display:flex; align-items:center; gap:8px; margin-bottom:4px;}
+.bench-th .sym{width:26px; height:26px; border-radius:50%; background:var(--c); color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-num); font-weight:800; font-size:0.78rem;}
+.bench-z{margin-left:auto; font-family:var(--font-num); font-weight:800;}
+.bench-good{color:#22C55E;} .bench-bad{color:#F59E0B;}

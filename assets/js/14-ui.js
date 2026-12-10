@@ -13,6 +13,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'
 const UI = {
   retake:null,           // {key, level} selecionado na escada para refazer a prova
   openTrack:null,        // trilha com o painel de detalhes aberto na aba Trilhas
+  mapSel:null,           // {key, level} selecionado no Mapa de habilidades (Estatísticas)
   openTopicSections:new Set(), // trilhas com o card de sub-tipos aberto
   overlayAction:null,    // ação do botão principal do overlay visível (Enter também a dispara)
   keypadMode:null,
@@ -30,6 +31,7 @@ const UI = {
     this.renderTracks();
     $('btnStart').onclick = ()=>Session.start();
     FreeMode.bind();
+    Benchmark.bind();
     $('btnPause').onclick = ()=>Session.togglePause();
     $('btnResume').onclick = ()=>Session.togglePause();
     $('btnPauseExit').onclick = ()=>Session.exit();
@@ -43,7 +45,7 @@ const UI = {
     });
   },
   // Quem recebe o teclado: o Modo livre (sem registro) ou a rodada normal.
-  ctl(){ return FreeMode.active ? FreeMode : Session; },
+  ctl(){ return Benchmark.active ? Benchmark : FreeMode.active ? FreeMode : Session; },
   toast(msg){
     const el = $('toast');
     el.textContent = msg; el.classList.add('show');
@@ -82,8 +84,43 @@ const UI = {
   /* ===================== INÍCIO ===================== */
   fmtGoal(ms){ return U.fmtNum(Math.round(ms/100)/10)+'s'; },
   anyPlaced(){ return Engine.activeKeys().some(k=>Engine.track(k).placed); },
+  renderBenchCard(){
+    const card = $('benchCard'); if(!card) return;
+    const show = Benchmark.trackKeys().length>0 && Store.data.player.items>=30;
+    card.classList.toggle('hidden', !show);
+    if(!show) return;
+    const d = Benchmark.daysSince(), due = Benchmark.due();
+    $('benchDue').textContent = due ? (d==null ? t('bench_due_first') : tf('bench_due',{d})) : (d==null ? t('bench_next_first') : tf('bench_next',{d:Math.max(0, BENCH_DUE_DAYS-d)}));
+    card.classList.toggle('due', due);
+  },
+  // Card "Treinador": foco (Automático / Tamanho / Velocidade / Desligado), o que ele prioriza em cada trilha e os gargalos.
+  renderCoach(){
+    const chips = $('coachChips'), lines = $('coachLines'); if(!chips) return;
+    const cur = Coach.focus();
+    chips.innerHTML = COACH_FOCUS.map(f=>'<button type="button" class="coach-chip'+(f===cur?' on':'')+'" data-f="'+f+'">'+esc(t('coach_focus_'+f))+'</button>').join('');
+    chips.querySelectorAll('.coach-chip').forEach(el=>{
+      el.onclick = ()=>{ Store.data.settings.coachFocus = el.dataset.f; Store.save(); this.renderCoach(); };
+    });
+    const sum = Coach.summary();
+    if(cur==='off'){ lines.innerHTML = '<p class="coach-note">'+esc(t('coach_off_note'))+'</p>'; return; }
+    if(!sum.length){ lines.innerHTML = '<p class="coach-note">'+esc(t('coach_none'))+'</p>'; return; }
+    let html = '';
+    sum.forEach(x=>{
+      const why = x.mode==='sprint' ? ((x.state==='slow'||x.state==='way') ? tf('coach_why_sprint',{z:this.fmtZ(x.z)}) : t('coach_why_measure'))
+        : x.mode==='keep' ? tf('coach_why_keep',{d:x.days}) : t('coach_why_stretch');
+      html += '<div class="coach-line"><span class="tc-sym sm" style="--c:'+TRACKS[x.key].color+'">'+esc(TRACKS[x.key].sym)+'</span><span><b class="cm cm-'+x.mode+'">'+esc(t('coach_'+x.mode))+'</b> · '+esc(trackLabel(x.key))+' '+esc(tf('track_level_short',{n:x.level}))+' — '+esc(why)+'</span></div>';
+    });
+    const blocked = sum.filter(x=>x.blocked);
+    if(blocked.length) html += '<p class="coach-note">'+esc(tf('coach_blocked',{k:Engine.fluDebt(Engine.track(blocked[0].key))}))+' ('+esc(blocked.map(x=>trackLabel(x.key)).join(', '))+')</p>';
+    Coach.bottlenecks().slice(0,2).forEach(b=>{
+      html += '<p class="coach-note coach-bottle"><b>'+esc(t('coach_bottle'))+':</b> '+esc(tf(b.kind==='size' ? 'coach_bottle_size' : 'coach_bottle_speed', {p:trackLabel(b.prereq), t:b.holds.map(trackLabel).join(', ')}))+'</p>';
+    });
+    lines.innerHTML = html;
+  },
   renderHome(){
     const s = Store.data, info = Progress.levelInfo(s.player.xp);
+    this.renderCoach();
+    this.renderBenchCard();
     $('homeLevel').textContent = info.level;
     $('homeTitle').textContent = info.title;
     $('homeXpFill').style.width = Math.round(info.frac*100)+'%';
@@ -167,6 +204,70 @@ const UI = {
     el.textContent = tf('export_progress', {n:Export.pendingItems(), x:Store.data.settings.exportEvery});
   },
 
+  /* ===================== FLUÊNCIA (selos e mapa) ===================== */
+  // Um selo por estado — a forma carrega o significado (a cor só reforça): cheio = fluente, metade = a caminho,
+  // anel = lento, reticências = ainda medindo, nada = sem contas. Desenhado em CSS (glifos como ◐ saem tortos em várias fontes).
+  fluGlyph(state){
+    return state==='measuring' ? '…' : (state==='fluent'||state==='way'||state==='slow') ? '<span class="dot d-'+state+'"></span>' : '';
+  },
+  fluLegend(withStar){
+    const d = s=>this.fluGlyph(s)+' '+esc(t('flu_'+s));
+    return (withStar ? '★ '+esc(t('dom_word').toLowerCase())+' · '+esc(t('flu_word').toLowerCase())+': ' : '')+d('fluent')+' · '+d('way')+' · '+d('slow')+' · … '+esc(t('flu_measuring'));
+  },
+  fmtZ(z){ return z.toFixed(2).replace('.', U.decimalSep()); },
+  // Texto da fluência de um level: "1,12× a meta · a caminho", "medindo — 6 de 10 acertos" ou "ainda sem contas…".
+  fluText(lv){
+    if(lv.state==='none') return t('flu_none_line');
+    if(lv.state==='measuring') return tf('flu_measuring_line', {c:lv.c, need:FLU_MIN_N});
+    return tf('flu_value', {z:this.fmtZ(lv.z)})+' · '+t('flu_'+lv.state);
+  },
+  renderMap(){
+    const root = $('skillMap'); if(!root) return;
+    const det = $('mapDetail'), legend = $('mapLegend');
+    root.innerHTML = '';
+    const keys = TRACK_ORDER.filter(k=>Engine.track(k).placed);
+    if(!keys.length){
+      root.innerHTML = `<p>${esc(t('map_empty'))}</p>`; det.classList.add('hidden'); legend.classList.add('hidden'); return;
+    }
+    det.classList.remove('hidden'); legend.classList.remove('hidden');
+    legend.innerHTML = this.fluLegend(false);
+    keys.forEach(key=>{
+      const def = TRACKS[key], fv = Analytics.fluView(key);
+      const row = document.createElement('div'); row.className = 'map-track'; row.style.setProperty('--c', def.color);
+      const sub = fv.measuredCount ? tf('map_row_flu', {k:fv.fluentCount, n:fv.measuredCount}) : t('map_row_measuring');
+      let cells = '';
+      fv.levels.forEach(lv=>{
+        const cls = ['map-cell', 'f-'+lv.state, lv.current?'cur':'', !lv.reached?'unr':'', !lv.enabled?'dis':'', (lv.reached && lv.cooling)?'cool':'',
+          (this.mapSel && this.mapSel.key===key && this.mapSel.level===lv.level)?'sel':''].filter(Boolean).join(' ');
+        const glyph = lv.reached ? this.fluGlyph(lv.state) : '';
+        cells += `<button type="button" class="${cls}" data-k="${key}" data-l="${lv.level}" aria-label="${esc(trackLabel(key)+' · '+tf('track_level_short',{n:lv.level})+' · '+(lv.reached ? this.fluText(lv) : t('map_unreached')))}"><b>${lv.level}</b><i>${glyph}</i></button>`;
+      });
+      row.innerHTML = `<div class="map-head"><span class="tc-sym sm">${esc(def.sym)}</span><b>${esc(trackLabel(key))}</b><span class="sub">${esc(sub)}</span></div><div class="map-cells">${cells}</div>`;
+      row.querySelectorAll('.map-cell').forEach(el=>{
+        el.onclick = ()=>{ this.mapSel = {key, level:+el.dataset.l}; this.renderMap(); };
+      });
+      root.appendChild(row);
+    });
+    this.renderMapDetail();
+  },
+  renderMapDetail(){
+    const det = $('mapDetail'); if(!det) return;
+    const sel = this.mapSel;
+    if(!sel || !Engine.track(sel.key).placed){ det.textContent = t('map_pick'); return; }
+    const lv = Analytics.fluView(sel.key).levels[sel.level-1];
+    let html = `<div class="md-title"><b>${esc(trackLabel(sel.key))}</b> · ${esc(tf('track_level_short',{n:lv.level}))} — ${esc(lv.name)}</div>`;
+    if(!lv.reached) html += `<div>${esc(t('map_unreached'))}</div>`;
+    else {
+      html += `<div>${esc(t('dom_word'))}: <b>${lv.stars ? '★'.repeat(lv.stars) : esc(t('dom_none'))}</b></div>`+
+        `<div>${esc(t('flu_word'))}: <b>${esc(this.fluText(lv))}</b></div>`;
+      if(lv.n>0){
+        const when = lv.days==null ? '' : lv.days===0 ? t('map_today') : tf('map_days',{d:lv.days});
+        html += `<div class="md-sub">${esc(tf('map_meta_line',{acc:U.fmtPct(lv.acc), n:lv.n}))}${when?' · '+esc(when):''}${lv.cooling?' · '+esc(t('map_cooling')):''}</div>`;
+      }
+    }
+    det.innerHTML = html;
+  },
+
   /* ===================== TRILHAS ===================== */
   starsText(n, of){ return '★'.repeat(n)+'☆'.repeat(Math.max(0, of-n)); },
   renderTracks(){
@@ -207,6 +308,7 @@ const UI = {
   trackDetail(key, v){
     const def = TRACKS[key], tr = v.tr, box = document.createElement('div');
     box.className = 'tc-detail';
+    const fv = Analytics.fluView(key);
     let html = '';
     if(v.placed){
       const topLevel = Engine.topEnabledLevel(tr), shownLevel = v.done ? topLevel : v.level;
@@ -221,15 +323,17 @@ const UI = {
       const g = x=>x==null?'—':this.fmtGoal(x);
       html += `<div class="tc-stats"><span>${esc(t('size_small'))} <b>${g(v.medSmall)}</b> / ${esc(t('limit_label'))} ${g(v.limitSmall)} · ${esc(t('goal_label'))} ${g(v.goalMs)}</span>`+
         `<span>${esc(t('size_big'))} <b>${g(v.medBig)}</b> / ${esc(t('limit_label'))} ${g(v.limitBig)} · ${esc(t('goal_label'))} ${g(v.metaBig)}</span>`+
-        `<span>${esc(t('recent_acc'))} <b>${v.accuracy==null?'—':U.fmtPct(v.accuracy)}</b></span></div>`+
+        `<span>${esc(t('recent_acc'))} <b>${v.accuracy==null?'—':U.fmtPct(v.accuracy)}</b></span>`+
+        `<span>${esc(t('tc_flu_line'))} <b>${esc(this.fluText(fv.levels[shownLevel-1]))}</b></span></div>`+
         `<div class="tc-tip" style="margin-top:8px">${esc(t('limits_explain'))}</div>`;
       if(!v.done) html += `<div class="tc-xp">${v.xp}/${v.need} XP${v.bar>=1&&!v.testReady?' · '+esc(t('bar_full_wait')):''}</div>`;
       let lad = '';
       for(let l=1;l<=v.n;l++){
-        const st = tr.stars[l]||0, cur = !v.done && l===v.level, on = Engine.isLevelEnabled(tr, l);
-        lad += `<div data-l="${l}" class="lad${cur?' cur':''}${st?' got':''}${(!on)?' dis':''}${(on&&st&&st<3&&(v.done||l<v.level))?' tap':''}${(!on||(!st&&!cur&&l>v.level&&!v.done))?' lock':''}"><b>${l}</b><span>${st?'★'.repeat(st):'·'}</span></div>`;
+        const st = tr.stars[l]||0, cur = !v.done && l===v.level, on = Engine.isLevelEnabled(tr, l), fl = fv.levels[l-1];
+        const seal = fl.reached ? this.fluGlyph(fl.state) : '';
+        lad += `<div data-l="${l}" class="lad${cur?' cur':''}${st?' got':''}${(!on)?' dis':''}${(on&&st&&st<3&&(v.done||l<v.level))?' tap':''}${(!on||(!st&&!cur&&l>v.level&&!v.done))?' lock':''}"><b>${l}</b><span>${st?'★'.repeat(st):'·'}</span><i class="flu f-${fl.state}">${seal}</i></div>`;
       }
-      html += `<div class="ladder">${lad}</div>`;
+      html += `<div class="ladder">${lad}</div><div class="lad-legend">${this.fluLegend(true)} <span class="lad-note">· ${esc(t('ladder_legend_note'))}</span></div>`;
       const tipLevel = v.done ? topLevel : v.level;
       html += `<div class="tc-tip"><b>${esc(t('level_tip_title'))}</b><br>${esc(levelTip(key, tipLevel))}</div>`;
     } else {
@@ -339,12 +443,13 @@ const UI = {
     if(kind==='climb') return t('block_climb');
     if(kind==='placement') return t('block_placement');
     if(kind==='free') return t('block_free');
+    if(kind==='bench') return t('bench_chip');
     if(o && o.reinforce) return t('block_reinforce');
     return t('block_practice');
   },
   setItemChip(item){
     $('chipLevel').textContent = item.kind==='placement' ? '' : tf('track_level_short',{n:item.level});
-    $('chipTag').textContent = item.isWarmup ? t('block_warmup') : this.kindLabel(item.kind, {reinforce:item.isReinforce});
+    $('chipTag').textContent = item.isWarmup ? t('block_warmup') : (item.kind==='practice' && item.cmode) ? t('coach_'+item.cmode) : this.kindLabel(item.kind, {reinforce:item.isReinforce});
     $('hudChip').dataset.kind = item.isWarmup ? 'warmup' : item.kind;
   },
   updateHud(session){
@@ -357,7 +462,7 @@ const UI = {
   // Contador do dia no HUD (só com meta por tempo): tempo treinado hoje / meta.
   updateHudTime(){
     const el = $('hudTime'); if(!el) return;
-    if(FreeMode.active || Progress.goalMode()!=='time'){ el.classList.add('hidden'); return; }
+    if(FreeMode.active || Benchmark.active || Progress.goalMode()!=='time'){ el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.textContent = '⏱ '+U.fmtClock(Progress.todayMs())+' / '+U.fmtClock(Progress.goalMs());
     el.classList.toggle('done', !!Progress.day().goalHit);
@@ -902,6 +1007,7 @@ const UI = {
     $('histCombo').textContent = Store.data.bestStreak||0;
     $('histStreakBest').textContent = Store.data.streak.best||0;
     $('histStars').textContent = Object.keys(TRACKS).reduce((a,k)=>a+Engine.starsTotal(Engine.track(k)),0);
+    this.renderMap();
     const box = $('statTracks'); box.innerHTML = '';
     TRACK_ORDER.forEach(k=>{
       const v = Analytics.trackView(k); if(!v.placed) return;

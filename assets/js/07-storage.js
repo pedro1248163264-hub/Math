@@ -33,6 +33,7 @@ const Store = {
         dailyGoal:DEFAULT_DAILY_GOAL,   // meta em contas por dia (qualquer inteiro 1..DAILY_GOAL_MAX)
         dailyGoalMinutes:DEFAULT_DAILY_GOAL_MINUTES,   // meta em minutos por dia
         goalAlert:'discreet',           // discreet | screen (pausa e mostra tela com continuar/sair)
+        coachFocus:'auto',              // treinador: auto | size | speed | off (ver 10 em 02-engine-constants.js)
         roundSize:'normal',             // short | normal | long
         orderMode:'mixed',              // mixed (alterna entre 3 trilhas conta a conta) | block (blocos de 6–8)
         challenge:'balanced',           // gentle | balanced | intense  (taxa de acerto desejada)
@@ -49,9 +50,10 @@ const Store = {
       seenTips:{},                      // 'trilha:level' → true (dica do level já mostrada)
       onboarded:false,
       history:[],
-      log:[],                           // uma linha por conta: [t,trilha,level,m,ms,meta,acerto,zona,tipo,lapso]
+      log:[],                           // uma linha por conta: [t,trilha,level,m,ms,meta,acerto,zona,tipo,lapso,tamanho,limite,modo(s=Esticar,a=Acelerar,k=Manter)]
       events:[],                        // marcos: nivelamento, prova, level, patente, reforço
       bestStreak:0,                     // melhor sequência de acertos (dentro de uma rodada)
+      bench:[],
       exportMark:{items:0, at:0}        // player.items e data da última exportação p/ IA (zera o contador do aviso)
     };
   },
@@ -75,6 +77,7 @@ const Store = {
     s.dailyGoalMinutes = goalM>=1 ? Math.min(DAILY_GOAL_MINUTES_MAX, goalM) : DEFAULT_DAILY_GOAL_MINUTES;
     if(!ROUND_SIZES[s.roundSize]) s.roundSize = 'normal';
     if(!ORDER_MODES.includes(s.orderMode)) s.orderMode = 'mixed';
+    if(!COACH_FOCUS.includes(s.coachFocus)) s.coachFocus = 'auto';
     if(!CHALLENGE_LEVELS[s.challenge]) s.challenge = 'balanced';
     s.activeTracks = Array.isArray(s.activeTracks) ? s.activeTracks.filter(k=>TRACKS[k]) : [];
     if(!s.activeTracks.length) s.activeTracks = [...DEFAULT_ACTIVE_TRACKS];
@@ -103,6 +106,10 @@ const Store = {
       tr.m = U.clamp(Number.isFinite(+t.m) ? +t.m : M_START, 0, 1);
       tr.rank = U.clamp(Math.round(+t.rank)||0, 0, RANK_MAX);
       tr.placed = !!t.placed; tr.testReady = !!t.testReady; tr.done = !!t.done;
+      // Escada aberta: levels acrescentados desde o último salvamento. Quem já tinha concluído (Mestre) volta ao primeiro level novo.
+      const savedN = Math.round(+t.nlev) || EXT_BASE[key] || n;
+      if(tr.done && savedN < n && !migrated.includes(key)){ tr.done = false; tr.rank = 0; tr.level = Math.min(n, savedN+1); tr.xp = 0; tr.m = M_START; tr.testReady = false; tr.reinforce = 0; tr.extOpened = savedN+1; }
+      tr.nlev = n;
       tr.reinforce = t.reinforce ? 1 : 0;
       tr.offTopics = Engine.normalizeOffTopics(key, t.offTopics);
       tr.stars = {};
@@ -120,6 +127,13 @@ const Store = {
       ['patternWeights','digitWeights','patternErrorStreak','hotPairs','bestMedian'].forEach(f=>{
         tr[f] = (t[f] && typeof t[f]==='object') ? t[f] : {};
       });
+      tr.flu = this.sanitizeFlu(t.flu, n);
+      tr.sprint = {};
+      if(t.sprint && typeof t.sprint==='object') Object.keys(t.sprint).forEach(l=>{ const lv = Math.round(+l), f = +t.sprint[l]; if(lv>=1 && lv<=n && Number.isFinite(f)) tr.sprint[lv] = U.clamp(f, SPRINT_F_FLOOR, SPRINT_F_MAX); });
+      tr.keep = {};
+      if(t.keep && typeof t.keep==='object') Object.keys(t.keep).forEach(l=>{ const lv = Math.round(+l), k = t.keep[l]; if(!(lv>=1 && lv<=n) || !k || typeof k!=='object') return;
+        const nn = U.clamp(Math.round(+k.n)||0, 0, KEEP_EVAL_N-1); tr.keep[lv] = {d:U.clamp(Math.round(+k.d)||FLU_COOL_DAYS, KEEP_D_MIN, KEEP_D_MAX), n:nn, h:U.clamp(Math.round(+k.h)||0, 0, nn)}; });
+      tr.fluInit = !!t.fluInit;   // dados de antes da fluência: reconstruídos do log logo abaixo (uma única vez)
       // Filtro de sub-tipos + levels novos: reabre quem "terminou" sem passar algum level ligado,
       // move o level atual para o sub-tipo ligado mais próximo e cancela subida de level desligado.
       Engine.reconcileTrack(tr);
@@ -130,6 +144,11 @@ const Store = {
     out.log = Array.isArray(src.log) ? src.log.filter(e=>Array.isArray(e) && e.length>=10).slice(-LOG_MAX) : [];
     out.events = Array.isArray(src.events) ? src.events.filter(e=>e && typeof e==='object' && e.type).slice(-EVENTS_MAX) : [];
     migrated.forEach(key=>this.remapLadderHistory(key, out));
+    // Fluência: quem treinava antes dela existir ganha o histórico reconstruído do log (já na escada atual). Roda uma vez por trilha.
+    Object.keys(out.tracks).forEach(key=>{
+      const tr = out.tracks[key];
+      if(!tr.fluInit){ Engine.backfillFlu(tr, out.log); tr.fluInit = true; }
+    });
 
     const p = (src.player && typeof src.player==='object') ? src.player : {};
     out.player = {xp:Math.max(0,Math.round(+p.xp)||0), rounds:Math.max(0,Math.round(+p.rounds)||0),
@@ -148,9 +167,50 @@ const Store = {
     out.onboarded = !!src.onboarded;
     out.history = Array.isArray(src.history) ? src.history.filter(h=>h && typeof h==='object') : [];
     out.bestStreak = Math.max(0, Math.round(+src.bestStreak)||0);
+    out.bench = this.sanitizeBench(src.bench);
     const em = (src.exportMark && typeof src.exportMark==='object') ? src.exportMark : {};
     out.exportMark = {items:Math.min(out.player.items, Math.max(0, Math.round(+em.items)||0)), at:Number.isFinite(+em.at) ? +em.at : 0};
     out.settingsVersion = SETTINGS_VERSION;
+    return out;
+  },
+  // Benchmarks salvos: números finitos e dentro de faixas plausíveis; trilhas/levels inválidos descartados.
+  sanitizeBench(raw){
+    if(!Array.isArray(raw)) return [];
+    const num = (v, lo, hi)=>Number.isFinite(+v) && v!==null ? U.clamp(+v, lo, hi) : null;
+    const out = [];
+    raw.forEach(e=>{
+      if(!e || typeof e!=='object' || !(+e.t>0)) return;
+      const tracks = {};
+      Object.keys(e.tracks && typeof e.tracks==='object' ? e.tracks : {}).forEach(k=>{
+        const tk = e.tracks[k]; if(!TRACKS[k] || !tk || typeof tk!=='object') return;
+        const a = {}, nl = trackLevels(k);
+        Object.keys(tk.a && typeof tk.a==='object' ? tk.a : {}).forEach(l=>{
+          const lv = Math.round(+l), x = tk.a[l]; if(!(lv>=1 && lv<=nl) || !x || typeof x!=='object') return;
+          const n = U.clamp(Math.round(+x.n)||0, 0, 99);
+          a[lv] = {n, c:U.clamp(Math.round(+x.c)||0, 0, n), ms:num(x.ms, 0, 600000), z:num(x.z, 0, 50)};
+        });
+        const n = U.clamp(Math.round(+tk.n)||0, 0, 999);
+        tracks[k] = {n, c:U.clamp(Math.round(+tk.c)||0, 0, n), a, z:num(tk.z, 0, 50), acc:num(tk.acc, 0, 1)||0};
+      });
+      const n = U.clamp(Math.round(+e.n)||0, 0, 999);
+      out.push({t:+e.t, v:1, n, c:U.clamp(Math.round(+e.c)||0, 0, n), tracks, z:num(e.z, 0, 50), acc:num(e.acc, 0, 1)||0});
+    });
+    out.sort((x,y)=>x.t-y.t);
+    return out.slice(-BENCH_KEEP);
+  },
+  // Fluência salva: só levels válidos, números finitos e dentro dos limites; o resto é descartado.
+  sanitizeFlu(raw, n){
+    const out = {};
+    if(!raw || typeof raw!=='object') return out;
+    Object.keys(raw).forEach(l=>{
+      const lv = Math.round(+l), r = raw[l];
+      if(!(lv>=1 && lv<=n) || !r || typeof r!=='object') return;
+      const cnt = Math.max(0, Math.round(+r.n)||0);
+      if(!cnt) return;
+      const z = Number.isFinite(+r.z) && r.z!==null ? U.clamp(+r.z, FLU_Z_MIN, FLU_Z_MAX) : null;
+      const a = Number.isFinite(+r.a) && r.a!==null ? U.clamp(+r.a, 0, 1) : null;
+      out[lv] = {n:Math.min(cnt,99999), c:Math.min(Math.max(0, Math.round(+r.c)||0), cnt), z, a, t:Number.isFinite(+r.t) ? Math.max(0, +r.t) : 0, s:Math.min(Math.max(0, Math.round(+r.s)||0), cnt)};
+    });
     return out;
   },
   // Remapeia uma trilha salva na escada antiga para a nova (ver LADDERS em 06-tracks.js).
@@ -160,6 +220,9 @@ const Store = {
     if(t.stars && typeof t.stars==='object'){ c.stars = {}; Object.keys(t.stars).forEach(l=>{ if(+l>=1) c.stars[mp(l)] = t.stars[l]; }); }
     if(t.climb && typeof t.climb==='object') c.climb = Object.assign({}, t.climb, {level:mp(t.climb.level)});
     if(t.bestMedian && typeof t.bestMedian==='object'){ c.bestMedian = {}; Object.keys(t.bestMedian).forEach(l=>{ if(+l>=1) c.bestMedian[mp(l)] = t.bestMedian[l]; }); }
+    if(t.sprint && typeof t.sprint==='object'){ c.sprint = {}; Object.keys(t.sprint).forEach(l=>{ if(+l>=1) c.sprint[mp(l)] = t.sprint[l]; }); }
+    if(t.keep && typeof t.keep==='object'){ c.keep = {}; Object.keys(t.keep).forEach(l=>{ if(+l>=1) c.keep[mp(l)] = t.keep[l]; }); }
+    if(t.flu && typeof t.flu==='object'){ c.flu = {}; Object.keys(t.flu).forEach(l=>{ if(+l>=1) c.flu[mp(l)] = t.flu[l]; }); }
     if(Array.isArray(t.window)) c.window = t.window.map(w=>(w && Number.isFinite(+w.level)) ? Object.assign({}, w, {level:mp(w.level)}) : w);
     return c;
   },

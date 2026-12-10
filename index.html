@@ -60,10 +60,17 @@
     </div>
 
     <div id="testBanners"></div>
+    <div class="card coach-card" id="coachCard">
+      <div class="section-title"><h2 data-i18n="coach_title">Treinador</h2></div>
+      <p class="map-sub" data-i18n="coach_sub"></p>
+      <div class="coach-chips" id="coachChips"></div>
+      <div id="coachLines"></div>
+    </div>
     <div class="export-notice-slot" id="exportNoticeHome"></div>
 
     <button class="btn btn-primary cta" id="btnStart" data-i18n="start_round">Treinar</button>
     <button class="btn btn-ghost free-cta" id="btnFree" data-i18n="free_mode">Modo livre</button>
+    <div class="card bench-card hidden" id="benchCard"><div class="bench-due" id="benchDue"></div><button class="btn btn-ghost" id="btnBench" data-i18n="bench_btn">Benchmark</button></div>
 
     <div class="quick-row">
       <div class="q"><div class="v" id="homeTotal">0</div><div class="l" data-i18n="exercises">Exercícios</div></div>
@@ -99,6 +106,13 @@
       <div class="seg free-seg" id="freeSizes"></div>
     </div>
     <button class="btn btn-primary cta" id="freeStart" data-i18n="free_start">Começar</button>
+  </section>
+
+  <!-- ================= BENCHMARK ================= -->
+  <section class="screen" id="screen-bench">
+    <div class="navbar"><button class="back" id="benchBack" data-i18n-aria="free_back" aria-label="Voltar">‹</button><div class="title" data-i18n="bench_title">Benchmark quinzenal</div></div>
+    <div id="benchBody"></div>
+    <button class="btn btn-primary cta" id="benchStart" data-i18n="bench_start">Começar o benchmark</button>
   </section>
 
   <!-- ================= TRAINING ================= -->
@@ -259,6 +273,14 @@
       <svg class="chart" id="chartTarget"></svg>
     </div>
 
+    <div class="card" id="mapCard">
+      <div class="section-title"><h2 data-i18n="map_title">Mapa de habilidades</h2></div>
+      <p class="map-sub" data-i18n="map_sub"></p>
+      <div id="skillMap"></div>
+      <div class="map-detail" id="mapDetail"></div>
+      <div class="map-legend" id="mapLegend"></div>
+    </div>
+
     <div class="card" id="statTracksCard">
       <div class="section-title"><h2 data-i18n="by_track">Por trilha</h2></div>
       <div id="statTracks"></div>
@@ -304,6 +326,7 @@
   <script src="assets/js/06-tracks.js"></script>
   <script src="assets/js/07-storage.js"></script>
   <script src="assets/js/08-speed-engine.js"></script>
+  <script src="assets/js/08b-coach.js"></script>
   <script src="assets/js/09-feedback.js"></script>
   <script src="assets/js/10-progress.js"></script>
   <script src="assets/js/11-session.js"></script>
@@ -311,6 +334,7 @@
   <script src="assets/js/13-export.js"></script>
   <script src="assets/js/14-ui.js"></script>
   <script src="assets/js/14b-free-mode.js"></script>
+  <script src="assets/js/14c-benchmark.js"></script>
   <script src="assets/js/15-init.js"></script>
 </body>
 </html>

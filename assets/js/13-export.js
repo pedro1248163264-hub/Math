@@ -63,7 +63,8 @@ const Export = {
     L.push('- Zonas por conta correta, `f` (fast) = dentro da meta · `o` (ok) = acima da meta mas dentro do limite · `s` (slow) = acima do limite. Erro = `-`.');
     L.push('- O XP de cada acerto enche a barra do level; barra cheia + `m` ≥ 0,55 marca a trilha como *Recomendado* para subir. A pessoa pode pedir a subida a qualquer hora (12 contas do level seguinte; passa com ≥ 75% de acertos e mediana de tempo÷limite ≤ 1,1) e o app sobe sozinho só com evidência muito forte. Reprovar NUNCA derruba o level; a meta não bloqueia nada.');
     L.push('- Tipos de registro: `p` treino, `t` prova, `w` aquecimento (um level abaixo), `r` reforço (level anterior), `n` nivelamento inicial. Lapso (`lapso=1`) é erro de digitação/impulso e não conta como erro de cálculo.');
-    L.push('- Contas com sinal (negativos) aparecem só nos últimos levels de subtração, multiplicação e divisão; potências/raízes só dentro de Expressões.','');
+    L.push('- Contas com sinal (negativos) aparecem só nos últimos levels de subtração, multiplicação e divisão; potências/raízes só dentro de Expressões.');
+    L.push('- **Fluência (`z`)** = tempo da conta ÷ a *meta* do level no tamanho dela (a meta das pequenas e a das grandes são interpoladas por `m`); `z` = 1,0 é exatamente a meta que o app já usa — não há meta nova. Por que não usar a razão tempo/meta bruta: como `m` se adapta até ~ρ* das contas caberem no limite, ela fica perto de 1 para qualquer pessoa; quem é lento fica em `m` baixo e quem é rápido em `m` alto. O `z` corrige isso. Estados: fluente (z ≤ 1,0 com acerto ≥ 70%), a caminho (≤ 1,3), lento (> 1,3), medindo (< 10 acertos). Só contam treino, prova e subida em contas pequenas/grandes, sem lapsos.','');
     L.push('**Sinais esperados se o app estiver funcionando:** (1) a razão mediana `tempo/limite` **cai** com o tempo num mesmo level; (2) o level médio **sobe** ao longo das semanas sem o acerto despencar; (3) o acerto fica perto de ρ* (nem ~100% — muito fácil —, nem < 60% — frustrante); (4) `m` não oscila em saltos; (5) provas aprovadas em sequência razoável; (6) regularidade (dias ativos, meta diária).','');
     L.push('**Responda, de forma objetiva:** 1) Há evolução? Em quais trilhas e quanto (use razão tempo/limite e level)? 2) A dificuldade está bem calibrada (acerto vs ρ*; trilhas fáceis/difíceis demais; metas de tempo de algum level parecem irreais)? 3) Há sinais de platô, fadiga, ou de que a pessoa está "esperando" a prova? 4) Anomalias nos dados (ex.: tempos suspeitos, rodadas muito curtas). 5) Ajustes concretos sugeridos (metas, constantes, conteúdo, hábito de treino). **Cuidado:** amostra de uma pessoa só; diferencie tendência de ruído e diga o quão confiante você está. Não invente números que não estejam abaixo.','');
 
@@ -119,6 +120,45 @@ const Export = {
         L.push('| '+trackLabel(k)+' | '+l+' | '+a.length+' | '+pct(c.length/a.length)+' | '+f2(r0)+' | '+f2(r1)+' | '+(r0&&r1?(r1<r0?'−':'+')+Math.abs(Math.round((r1-r0)/r0*100))+'%':'—')+' | '+dayOf(a[0].t)+' | '+dayOf(a[a.length-1].t)+' |');
       });
     });
+    L.push('');
+
+    // ---- mapa de habilidades: Domínio (estrelas) × Fluência (z) por level ----
+    L.push('## Mapa de habilidades: domínio × fluência por level','');
+    L.push('`z` é uma média móvel (últimas ~15–20 contas do level), por isso levels antigos refletem a última vez em que foram treinados (`dias` = desde então; ≥ '+FLU_COOL_DAYS+' no início = esfriando; o intervalo cresce a cada Manter bem-sucedido).','');
+    L.push('| Trilha | Level | Domínio ★ | Fluência z | Estado | Acerto (média móvel) | Acertos | Contas | Dias |','|---|---|---|---|---|---|---|---|---|');
+    const stateName = {fluent:'fluente', way:'a caminho', slow:'lento', measuring:'medindo'};
+    let mapRows = 0;
+    TRACK_ORDER.forEach(k=>{
+      if(!d.tracks[k] || !d.tracks[k].placed) return;
+      Analytics.fluView(k).levels.forEach(lv=>{
+        if(!lv.reached || lv.state==='none') return;
+        mapRows++;
+        L.push('| '+trackLabel(k)+' | '+lv.level+' | '+(lv.stars||'—')+' | '+(lv.z==null?'—':f2(lv.z))+' | '+stateName[lv.state]+' | '+pct(lv.acc)+' | '+lv.c+' | '+lv.n+' | '+(lv.days==null?'—':lv.days)+' |');
+      });
+    });
+    if(!mapRows) L.push('| _sem dados de fluência ainda_ | | | | | | | | |');
+    L.push('');
+
+    // ---- gargalos (grafo de dependências) ----
+    L.push('## Gargalos entre trilhas','');
+    const bots = Coach.bottlenecks();
+    if(!bots.length) L.push('_Nenhuma trilha-base está segurando outra agora._');
+    else {
+      L.push('Trilha-base que está atrás do que as trilhas que dependem dela já pedem (tamanho) ou lenta nos levels passados (velocidade). O treinador dá mais vez a ela.','');
+      L.push('| Trilha-base | Segura | Tipo | Gravidade (0–1) |','|---|---|---|---|');
+      bots.forEach(b=>L.push('| '+trackLabel(b.prereq)+' | '+b.holds.map(trackLabel).join(', ')+' | '+(b.kind==='size'?'tamanho':'velocidade')+' | '+f2(b.severity)+' |'));
+    }
+    L.push('');
+
+    // ---- benchmark quinzenal (mesmas contas) ----
+    L.push('## Benchmark quinzenal (contas fixas)','');
+    const bm = (d.bench||[]).slice(-6);
+    if(!bm.length) L.push('_Nenhum benchmark feito ainda._');
+    else {
+      L.push('As mesmas contas a cada ~2 semanas; z = ms ÷ meta do level (1,0 = a meta). Comparação por âncoras iguais.','');
+      L.push('| Data | z geral | Acertos | Trilhas (z) |','|---|---|---|---|');
+      bm.forEach(e=>L.push('| '+dayOf(e.t)+' | '+(e.z==null?'—':f2(e.z))+' | '+e.c+'/'+e.n+' | '+Object.keys(e.tracks).map(k=>trackLabel(k)+' '+(e.tracks[k].z==null?'—':f2(e.tracks[k].z))).join('; ')+' |'));
+    }
     L.push('');
 
     // ---- marcos ----

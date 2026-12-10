@@ -40,7 +40,7 @@ global.performance = global.performance || { now:()=>Date.now() };
 // Mesmos módulos, mesma ordem do index.html — exceto 15-init.js (efeitos colaterais de inicialização).
 const jsDir = path.join(__dirname, '..', 'assets', 'js');
 const MODULES = ['01-utils.js','02-engine-constants.js','03-i18n.js','04-operations.js','05-expression-terms.js','06-tracks.js',
-  '07-storage.js','08-speed-engine.js','09-feedback.js','10-progress.js','11-session.js','12-analytics.js','13-export.js','14-ui.js','14b-free-mode.js'];
+  '07-storage.js','08-speed-engine.js','08b-coach.js','09-feedback.js','10-progress.js','11-session.js','12-analytics.js','13-export.js','14-ui.js','14b-free-mode.js','14c-benchmark.js'];
 const engineSrc = MODULES.map(name => fs.readFileSync(path.join(jsDir, name), 'utf8')).join('\n');
 
 let failures = 0, passed = 0;

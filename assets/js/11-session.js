@@ -343,7 +343,8 @@ const Session = {
   _logItem(item, ms, correct, res){
     const d = Store.data, kd = item.isWarmup ? 'w' : item.isReinforce ? 'r' : ({practice:'p', test:'t', placement:'n', climb:'c'})[item.kind] || 'p';
     d.log.push([Date.now(), TRACK_ORDER.indexOf(item.key), item.level, Math.round(item.m*100)/100, Math.round(ms), item.goalMs, correct?1:0,
-      res.zone ? res.zone[0] : '-', kd, res.lapse?1:0, item.size==='big'?'g':item.size==='small'?'p':'m', item.limitMs]);
+      res.zone ? res.zone[0] : '-', kd, res.lapse?1:0, item.size==='big'?'g':item.size==='small'?'p':'m', item.limitMs,
+      ({stretch:'s', sprint:'a', keep:'k'})[item.cmode] || '']);
     if(d.log.length>LOG_MAX) d.log.splice(0, d.log.length-LOG_MAX);
   },
   _logEvent(e){

@@ -986,6 +986,15 @@ const TRACKS = {
     {n:['4 números de 3 dígitos','4 numbers, 3 digits'], goal:6800, shape:null,
      tip:['Acumule e arredonde: 384 + 278 + 398 + 210 → 384 + 278 = 662; 662 + 398 → 662 + 400 − 2 = 1060; + 210 = 1270.','Accumulate and round: 384 + 278 + 398 + 210 → 384 + 278 = 662; 662 + 398 → 662 + 400 − 2 = 1060; + 210 = 1270.'],
      gen(m,tr){ return addChain(4, 100, mix(400,999,m), 0.25); }},
+    {n:['5 dígitos + 4 dígitos','5 digits + 4 digits'], goal:7000, shape:[5,4],
+     tip:['Some por casas, da maior para a menor: 48 215 + 3 784 → 48 215 + 3 000 = 51 215, + 700 = 51 915, + 84 = 51 999.','Add place by place, largest first: 48,215 + 3,784 → 48,215 + 3,000 = 51,215, + 700 = 51,915, + 84 = 51,999.'],
+     gen(m,tr){ const hi=mix(30000,99999,m); return addPair(()=>rr(10000,hi), ()=>rr(1000,9999), tr, ['sem','um','varios']); }},
+    {n:['5 dígitos + 5 dígitos','5 digits + 5 digits'], goal:8000, shape:[5,5],
+     tip:['Dezena de milhar, milhar, centena... em sequência, guardando o total parcial.','Ten-thousands, thousands, hundreds... in sequence, holding the running total.'],
+     gen(m,tr){ const hi=mix(40000,99999,m); return addPair(()=>rr(10000,hi), ()=>rr(10000,hi), tr, ['sem','um','varios']); }},
+    {n:['4 números de 4 dígitos','4 numbers, 4 digits'], goal:9400, shape:null,
+     tip:['Acumule arredondando: 3 842 + 2 798 + 4 010 + 1 995 → some os arredondados e corrija a diferença.','Accumulate by rounding: 3,842 + 2,798 + 4,010 + 1,995 → add the rounded values and fix the difference.'],
+     gen(m,tr){ return addChain(4, 1000, mix(4000,9999,m), 0.25); }},
   ]},
 
   subtracao:{ sym:'−', color:'#F59E0B', op:'subtracao', label:['Subtração','Subtraction'], levels:[
@@ -1023,6 +1032,12 @@ const TRACKS = {
     {n:['4 números (a − b − c − d)','4 numbers (a − b − c − d)'], goal:7200, shape:null,
      tip:['Some tudo o que sai e tire de uma vez: 1250 − 384 − 278 − 210 → 384 + 278 + 210 = 872; 1250 − 872 = 378.','Add everything that is taken away and subtract once: 1250 − 384 − 278 − 210 → 384 + 278 + 210 = 872; 1250 − 872 = 378.'],
      gen(m,tr){ return subChain(3, 30, mix(120,260,m), 20, mix(100,250,m), 1999, 0.25); }},
+    {n:['5 dígitos − 4 dígitos','5 digits − 4 digits'], goal:8000, shape:[5,4],
+     tip:['Tire por casas: 51 215 − 3 784 → 51 215 − 3 000 = 48 215, − 700 = 47 515, − 84 = 47 431.','Take away place by place: 51,215 − 3,784 → 51,215 − 3,000 = 48,215, − 700 = 47,515, − 84 = 47,431.'],
+     gen(m,tr){ const hi=mix(50000,99999,m); return subPair(()=>rr(20000,hi), a=>rr(1000,Math.min(9999,a-1)), tr, ['sem','um','varios']); }},
+    {n:['5 dígitos − 5 dígitos','5 digits − 5 digits'], goal:9200, shape:[5,5],
+     tip:['Subtraia por casas, ou conte do menor até o maior quando os números são próximos.','Subtract place by place, or count up from the smaller to the larger when they are close.'],
+     gen(m,tr){ const hi=mix(50000,99999,m); return subPair(()=>rr(20000,hi), a=>rr(10000,a-1), tr, ['sem','um','varios']); }},
   ]},
 
   multiplicacao:{ sym:'×', color:'#6366F1', op:'multiplicacao', label:['Multiplicação','Multiplication'], levels:[
@@ -1060,6 +1075,15 @@ const TRACKS = {
     {n:['3 fatores de até 2 dígitos','3 factors up to 2 digits'], goal:9500, shape:null,
      tip:['14 × 15 × 6 → 14 × 15 = 210, depois 210 × 6 = 1260. Comece pelo par mais fácil e deixe o fator pequeno para o fim.','14 × 15 × 6 → 14 × 15 = 210, then 210 × 6 = 1260. Start with the easiest pair and leave the small factor for last.'],
      gen(m,tr){ return mulChain(()=>[rr(11,mix(19,35,m)), rr(11,mix(15,25,m)), rr(3,9)], mix(3000,9000,m)); }},
+    {n:['4 dígitos × 1 dígito','4 digits × 1 digit'], goal:10000, shape:[4,1],
+     tip:['Milhar, centena, dezena, unidade: 3 276 × 4 → 12 000 + 800 + 280 + 24 = 13 104.','Thousands, hundreds, tens, units: 3,276 × 4 → 12,000 + 800 + 280 + 24 = 13,104.'],
+     gen(m,tr){ const a=rr(1001,mix(3000,9999,m)), b=rr(2,9); return {a,b,answer:a*b,features:{}}; }},
+    {n:['4 dígitos × 2 dígitos','4 digits × 2 digits'], goal:15000, shape:[4,2],
+     tip:['Quebre o de 2 dígitos e some os dois produtos parciais.','Split the 2-digit factor and add the two partial products.'],
+     gen(m,tr){ const a=rr(1001,mix(3000,9999,m)), b=rr(11,mix(30,99,m)); return {a,b,answer:a*b,features:{}}; }},
+    {n:['3 dígitos × 3 dígitos','3 digits × 3 digits'], goal:17000, shape:[3,3],
+     tip:['Quebre um fator em centena, dezena e unidade e some três produtos parciais.','Split one factor into hundreds, tens and units and add three partial products.'],
+     gen(m,tr){ const a=rr(101,mix(300,999,m)), b=rr(101,mix(300,999,m)); return {a,b,answer:a*b,features:{}}; }},
   ]},
 
   divisao:{ sym:'÷', color:'#EC4899', op:'divisao', label:['Divisão','Division'], levels:[
@@ -1093,6 +1117,15 @@ const TRACKS = {
     {n:['4 dígitos em 3 divisões','4 digits, 3 divisions'], goal:7000, shape:null,
      tip:['2520 ÷ 3 ÷ 4 ÷ 5 → 2520 ÷ 3 = 840; 840 ÷ 4 = 210; 210 ÷ 5 = 42. Um passo de cada vez, sempre com o número menor.','2520 ÷ 3 ÷ 4 ÷ 5 → 2520 ÷ 3 = 840; 840 ÷ 4 = 210; 210 ÷ 5 = 42. One step at a time, always with the smaller number.'],
      gen(m,tr){ return divChain(3, 2, 9, 2, 99, 1000, mix(3000,9999,m)); }},
+    {n:['4 dígitos ÷ 2 dígitos','4 digits ÷ 2 digits'], goal:8000, shape:[4,2],
+     tip:['Estime o quociente e ajuste: 1 428 ÷ 17 → 17 × 80 = 1 360; sobram 68 = 17 × 4 → 84.','Estimate the quotient and adjust: 1,428 ÷ 17 → 17 × 80 = 1,360; 68 left = 17 × 4 → 84.'],
+     gen(m,tr){ const d=rr(11,mix(25,99,m)); return divExact(d, Math.ceil(1000/d), Math.floor(mix(3000,9999,m)/d)); }},
+    {n:['5 dígitos ÷ 1 dígito','5 digits ÷ 1 digit'], goal:9000, shape:[5,1],
+     tip:['Divida em blocos redondos: 43 512 ÷ 6 → 42 000 ÷ 6 = 7 000; 1 512 ÷ 6 = 252 → 7 252.','Divide in round chunks: 43,512 ÷ 6 → 42,000 ÷ 6 = 7,000; 1,512 ÷ 6 = 252 → 7,252.'],
+     gen(m,tr){ const d=rr(2,9); return divExact(d, Math.ceil(10000/d), Math.floor(mix(30000,99999,m)/d)); }},
+    {n:['5 dígitos ÷ 2 dígitos','5 digits ÷ 2 digits'], goal:10500, shape:[5,2],
+     tip:['Estime em partes: tire o maior bloco redondo de múltiplos do divisor e repita com o resto.','Estimate in parts: take the biggest round block of multiples of the divisor and repeat with the remainder.'],
+     gen(m,tr){ const d=rr(11,mix(25,60,m)); return divExact(d, Math.ceil(10000/d), Math.floor(mix(30000,99999,m)/d)); }},
   ]},
 
   porcentagem:{ sym:'%', color:'#F97316', op:'porcentagem', label:['Porcentagem','Percentages'], levels:[
@@ -1376,24 +1409,24 @@ const TRACKS = {
 const TRACK_TOPICS = {
   soma:[
     {id:'basic', levels:[1,2,3,4], name:['1–2 dígitos','1–2 digits']},
-    {id:'big', levels:[6,7,9,10], name:['3–4 dígitos','3–4 digits']},
-    {id:'parcels', levels:[5,8,11], name:['Várias parcelas','Multiple terms']}
+    {id:'big', levels:[6,7,9,10,12,13], name:['3–5 dígitos','3–5 digits']},
+    {id:'parcels', levels:[5,8,11,14], name:['Várias parcelas','Multiple terms']}
   ],
   subtracao:[
     {id:'basic', levels:[1,2,3,4], name:['1–2 dígitos','1–2 digits']},
-    {id:'big', levels:[6,7,9,10], name:['3–4 dígitos','3–4 digits']},
+    {id:'big', levels:[6,7,9,10,12,13], name:['3–5 dígitos','3–5 digits']},
     {id:'parcels', levels:[5,8,11], name:['Várias parcelas','Multiple terms']}
   ],
   multiplicacao:[
     {id:'table', levels:[1,2], name:['Tabuada','Times tables']},
-    {id:'factors', levels:[5,8,9,10], name:['Dois fatores','Two factors']},
+    {id:'factors', levels:[5,8,9,10,12,13,14], name:['Dois fatores','Two factors']},
     {id:'teens', levels:[4,7], name:['Fatores 11–19','Factors 11–19']},
     {id:'chains', levels:[3,6,11], name:['Três fatores','Three factors']}
   ],
   divisao:[
     {id:'table', levels:[1,2], name:['Tabuada','Times tables']},
-    {id:'one', levels:[4,5,8], name:['Divisão por 1 dígito','Division by 1 digit']},
-    {id:'two', levels:[7], name:['Divisão por 2 dígitos','Division by 2 digits']},
+    {id:'one', levels:[4,5,8,11], name:['Divisão por 1 dígito','Division by 1 digit']},
+    {id:'two', levels:[7,10,12], name:['Divisão por 2 dígitos','Division by 2 digits']},
     {id:'chains', levels:[3,6,9], name:['Divisões em sequência','Division chains']}
   ],
   porcentagem:[
@@ -1516,6 +1549,9 @@ const LADDERS = {
   fracoes:{v:2, map:[1,3,4,7,9]},
   equacoes:{v:2, map:[1,2,4,6,9]}
 };
+// Escada ABERTA (passo 6): levels novos foram ACRESCENTADOS ao fim de Soma, Subtração, Multiplicação e Divisão. Não remapeia nada
+// (os índices antigos continuam valendo); só reabre quem já tinha concluído a trilha (ver nlev em 07-storage.js).
+const EXT_BASE = {soma:11, subtracao:11, multiplicacao:11, divisao:9};   // nº de levels antes da expansão
 const ladderVersion = key=>(LADDERS[key] && LADDERS[key].v) || 1;
 // Posição nova de um level da escada antiga (clamp ao tamanho da escada antiga).
 function ladderMapLevel(key, lvl){

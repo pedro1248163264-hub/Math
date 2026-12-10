@@ -113,7 +113,7 @@ Geradores: `fracSimplify`, `fracAddSubSimplify`, `fracOfQty`, `fracAddSubDiff(m,
 | 9 | Com números negativos | `−5x − 20 = −90` |
 | 10 | **`a(x + b) = cx + d`** | `2(x + 1) = x + 9` |
 
-**Migração:** `LADDERS.fracoes = {v:2, map:[1,3,4,7,9]}` e `LADDERS.equacoes = {v:2, map:[1,2,4,6,9]}` (level, estrelas, subida, recordes, dicas e histórico acompanham; quem tinha concluído reabre no primeiro level novo sem estrela). Cache atual do service worker: `mental-math-v2-27`.
+**Migração:** `LADDERS.fracoes = {v:2, map:[1,3,4,7,9]}` e `LADDERS.equacoes = {v:2, map:[1,2,4,6,9]}` (level, estrelas, subida, recordes, dicas e histórico acompanham; quem tinha concluído reabre no primeiro level novo sem estrela). Cache atual do service worker: `mental-math-v2-33`.
 
 ### Comparações, Base 10 e Unidades (3 trilhas novas)
 
@@ -211,7 +211,7 @@ Aquecimento, reforço e nivelamento usam uma medida média (1,7 × G, a antiga).
 - **XP por acerto:** `fast` 10, `ok` 6, `slow` 3, × (0,8 + 0,4·m). Erro = 0 (nunca negativo). **Combo:** +1 XP a cada 5 acertos seguidos (até +4); erro zera o combo.
 - O mesmo XP enche a **barra do level da trilha** (120 + 40·(L−1) XP) e soma no **XP geral**.
 - Barra cheia **e** `m ≥ 0,55` → a trilha ganha o selo **Recomendado** (a barra continua com o efeito visual de 100%). O app **não impõe** mais nenhuma prova: quem decide quando subir é a pessoa.
-- **Subida automática:** se o app estiver *muito* seguro — barra cheia, `m ≥ 0,92` e as últimas 20 contas do level com ≥ 95% de acerto e ≥ 60% dentro da meta — ele sobe o level sozinho (1★, com aviso na conquista). Fora isso, só recomenda (`AUTO_UP_*` nas constantes).
+- **Subida automática:** se o app estiver *muito* seguro — barra cheia, `m ≥ 0,92` e as últimas 20 contas do level com ≥ 95% de acerto e ≥ 50% dentro da meta (com o treinador ligado: ≥ 85% dentro do limite folgado, `AUTO_UP_INLIMIT`) — ele sobe o level sozinho (1★, com aviso na conquista). Fora isso, só recomenda (`AUTO_UP_*` nas constantes).
 - **Subir de level a qualquer momento:** na aba Trilhas (ou no aviso "Recomendado" da Início) toque em **Subir de level**. A partir daí, só **aquela trilha** passa a receber contas do **level seguinte** (em rodada geral, até 8 por rodada; em "Treinar só esta", todas de uma vez), e as outras trilhas seguem normais. Ao completar **12 contas** (`CLIMB_ITEMS`), o app decide: sobe com **≥ 75% de acertos** (9/12) **e** mediana de tempo ÷ limite ≤ 1,1. **★** = passou; **★★** = ≥ 5 dentro da meta; **★★★** = ≥ 11 acertos e ≥ 8 dentro da meta. Bônus de XP 40/70/100. Lapsos de digitação não contam. A pessoa pode cancelar a subida a qualquer hora.
 - Passou → level seguinte (`m` recomeça em 0,15, barra zerada). Não passou → **nada se perde** (nem barra, nem estrelas, nem level): o pedido some e dá para pedir de novo. No último level, "subir" conclui a trilha (patente Mestre).
 - Na aba Trilhas, toque num level já conquistado com menos de 3★ na escada para **refazer a prova** (8 contas) e melhorar as estrelas (não muda o level atual).
@@ -226,6 +226,48 @@ Aquecimento, reforço e nivelamento usam uma medida média (1,7 × G, a antiga).
   - **Aviso de meta batida:** *Discreto* (toast, som e confete; as contas seguem) ou *Tela* (pausa as contas e mostra uma tela com **Continuar** ou **Sair**). O bônus de XP vale nos dois. A tela nunca interrompe uma conta: se a meta bate no meio de uma conta (meta por tempo), ela espera a conta terminar — respondida ou com o tempo esgotado — e entra depois do feedback, antes da próxima.
 - **Fim de rodada:** 1–3 estrelas (sempre ≥ 1 ao concluir), +20 XP de conclusão, XP com contagem animada, barras das trilhas "de → para", lista de conquistas (level, estrelas, patente, recordes de mediana, prova liberada…).
 - **Recordes pessoais** por level (mediana do bloco), confete, sons/vibração, balões de XP e combo no treino.
+
+## Fluência e Mapa de habilidades
+
+Medem a **velocidade separada do tamanho**. Só observam: nenhuma meta, XP, `m`, prova ou regra de progressão muda por causa delas, e **não existe meta nova** — a referência é a meta que cada level já tem.
+
+- **Domínio** = as ★ (passou o level), como sempre foi.
+- **Fluência** = `z`, o tempo da conta ÷ a meta do level *no tamanho daquela conta* (a meta das pequenas vale em `m_eff` 0,3, a das grandes em 0,7, interpolada entre elas). `z` = 1,0 é exatamente a meta. Estados: **fluente** (z ≤ 1,0 e acerto ≥ 70%), **a caminho** (≤ 1,3), **lento** (> 1,3), **medindo** (< 10 acertos no level).
+- **Por que corrigir pelo tamanho:** `m` se adapta até ~ρ* das contas caberem no limite, então a razão bruta tempo/meta fica perto de 1 para qualquer pessoa (o lento fica em `m` baixo, o rápido em `m` alto). Simulando usuários virtuais com o motor real, a razão bruta quase não separa perfis; a ajustada acompanha a velocidade de forma monótona.
+- Guardada por level em `tr.flu[level] = {n, c, z, a, t}` (média móvel de ~15–20 contas). Entram treino, prova e subida em contas pequenas/grandes, sem lapsos; aquecimento, reforço e nivelamento ficam de fora. Quem já treinava tem o histórico reconstruído do log uma única vez (`fluInit`), limitado às últimas 5.000 contas.
+- **Onde aparece:** selo ●/◐/○ em cada level da escada (aba Trilhas), linha "Fluência neste level", **Mapa de habilidades** em Estatísticas (trilha × level, toque num level para detalhes; "esfriando" = 14+ dias sem treino) e uma tabela no relatório para IA.
+- **Trava de realismo:** o teste `metas` compara as metas com um baseline e falha se alguma ficar mais de 10% mais apertada. Se for intencional, confira se continua humanamente possível (2 dígitos × 2 dígitos leva 5 s) e atualize o baseline.
+
+## Treinador: Esticar, Acelerar, Manter
+
+O app decide **o que** treinar (nunca como). Cada bloco de treino é de um de três tipos, escolhido por sorteio ponderado em `Coach.choose`:
+
+- **Esticar** (tamanho): level atual com relógio folgado (limite × `REACH_LIMIT_MULT` = 1,6). Move `m` como o treino normal; **não entra na fluência**.
+- **Acelerar** (velocidade): tamanho parado (`m` entre 0,3 e 0,6) e só o relógio se mexe. O prazo é `meta × degrau`: começa de onde a pessoa está (`z × 1,15`, entre 1,0 e 2,0) e aperta 0,03 a cada acerto no prazo, afrouxa 0,07 a cada estouro (~70% de acerto), **nunca abaixo de 1,0 × a meta** (salvo o degrau aberto, abaixo). Não mexe em `m`, barra nem pesos. Alvo: levels lentos, a caminho, ou sem medida (o Acelerar é o instrumento que mede). Retornos decrescentes (`peso / (1 + itens/60)`) fazem os levels se revezarem.
+  - **Degrau aberto:** quem já é *fluente* num level (z ≤ 1,0, acerto ≥ 85%) continua no Acelerar com peso baixo e o prazo pode descer abaixo da meta, **mas só até 0,8 × meta** (`SPRINT_F_FLOOR`; a meta já é ~20% mais apertada que o limite). Chegou lá, o level sai do Acelerar. Quem não é fluente segue com piso de 1,0 × meta.
+- **Manter**: level já passado, abaixo do atual, que esfriou; no máximo 6 contas, `m` fixo, só mede. **Retenção espaçada:** o intervalo é por level (`tr.keep[level].d`), começa em 14 dias e a cada 4 contas de Manter dobra se ≥ 75% foram certas e dentro de z ≤ 1,3 (teto 120 dias), ou cai pela metade se < 50% (piso 7 dias). O "esfriando" do mapa usa o mesmo intervalo.
+
+**Foco** (Início): Auto, Tamanho (só Esticar), Velocidade (só Acelerar) ou Desligado (comportamento antigo exato, `settings.coachFocus`).
+
+**Com o treinador ligado:** provas e subidas usam o limite folgado; a subida automática exige ≥ 85% das contas dentro do limite (as ★2/★3 ainda exigem a meta). **Dívida de fluência:** com 2 levels passados lentos (e menos de 60 itens de Acelerar neles), prova, subida automática e subida por prova ficam travadas até o Acelerar pagar a dívida; nunca exige ficar fluente, só treinar.
+
+Log de rodadas: 13 campos, o último é o modo (`s` Esticar, `a` Acelerar, `k` Manter). Constantes na seção 10 de `02-engine-constants.js`.
+
+## Gargalos (grafo de dependências)
+
+`TRACK_DEPS` (seção 11 de `02-engine-constants.js`) diz de quais trilhas cada uma depende (Divisão ← Multiplicação; Expressões ← as quatro operações; Equações ← Subtração, Multiplicação, Divisão...). Para cada trilha-base ativa e nivelada, `Coach.bottlenecks()` calcula uma **gravidade 0–1** = 2 × atraso de tamanho (a base deveria estar a ≥ 80% do avanço de quem depende dela, menos 0,15 de folga) + 0,5 × fração de levels passados ainda **lentos** (só quando quem depende já avançou 25%). Efeito, só no foco Automático: a trilha-gargalo ganha até +1,2 de peso no sorteio de trilhas (`Coach.trackBoost`) e o modo certo pesa até 1,6× dentro dela (tamanho → Esticar, velocidade → Acelerar). A Início mostra "Gargalo: …" e o relatório para IA traz a tabela. Nada disso exige ficar fluente: só dá mais vez ao que está segurando o resto.
+
+## Benchmark quinzenal
+
+Teste curto (≈ 9 contas por trilha, até 4 trilhas) com **as mesmas contas sempre**: levels-âncora fixos (35%, 65%, 90% da escada original, só os já alcançados) × `m` fixos × semente fixa (`Math.random` trocado só durante a geração). Mede acerto e mediana de ms por âncora; `z` = ms ÷ meta do level. Compara com o anterior pela razão mediana de ms nas âncoras em comum ("12% mais rápido"). **Não mexe em XP, barra, `m`, fluência, log, meta diária nem sequência**: só grava `Store.data.bench` (últimos 40). Sair no meio não grava. A Início lembra a cada 14 dias (o primeiro, depois de 150 contas treinadas). Constantes: `BENCH_*` em `14c-benchmark.js`.
+
+## Escada aberta (tamanho)
+
+A escada de Soma, Subtração, Multiplicação e Divisão deixou de terminar nos 3–4 dígitos: foram **acrescentados** (no fim, sem remapear nada) levels de 5 dígitos (soma, subtração, ÷1 e ÷2 dígitos), 4 números de 4 dígitos, 4×1, 4×2 e 3×3 dígitos (metas de 7 s a 17 s, em linha com as existentes). `TIMEOUT_MAX_MS` subiu para 90 s para o relógio de abandono nunca vir antes do limite desses levels.
+
+- Quem já tinha concluído a trilha (Mestre) volta ao 1º level novo, mantendo estrelas (`tr.nlev` guarda o nº de levels do último salvamento; `EXT_BASE` em `06-tracks.js` é o tamanho antigo). Quem estava no meio não muda.
+- O nivelamento inicial continua começando no mesmo ponto (usa `EXT_BASE`).
+- As metas novas entram no BASELINE do teste anti-aperto; para acrescentar mais levels, repita o padrão (ao fim da lista, sub-tipo em `TRACK_TOPICS`, meta, BASELINE).
 
 ## Modo livre
 
@@ -275,6 +317,8 @@ Para lembrar de revisar a evolução de tempos em tempos, o app avisa quando pas
 | `06-tracks.js` | Trilhas, levels (meta, forma, dica) e geradores de conta. |
 | `07-storage.js` | `Store`: persistência, saneamento, migração v2 → v3. |
 | `08-speed-engine.js` | `Engine`: planejamento da rodada, geração, `m`, XP, nivelamento, prova, reforço. |
+| `08b-coach.js` | `Coach`: escolhe o modo (Esticar / Acelerar / Manter) e o level de cada bloco de treino, e aponta gargalos entre trilhas. |
+| `14c-benchmark.js` | `Benchmark`: teste quinzenal com as MESMAS contas (semente fixa); só grava em `Store.data.bench`. |
 | `09-feedback.js` | Fala (TTS), sons, vibração. |
 | `10-progress.js` | `Progress`: XP/level geral, meta diária, sequência, semana, estrelas da rodada. |
 | `11-session.js` | `Session`: percorre blocos, mede tempo, aplica XP/combo/meta, fecha a rodada. |
