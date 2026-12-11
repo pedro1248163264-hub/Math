@@ -93,7 +93,7 @@ const UI = {
     $('benchDue').textContent = due ? (d==null ? t('bench_due_first') : tf('bench_due',{d})) : (d==null ? t('bench_next_first') : tf('bench_next',{d:Math.max(0, BENCH_DUE_DAYS-d)}));
     card.classList.toggle('due', due);
   },
-  // Card "Treinador": foco (Automático / Tamanho / Velocidade / Desligado), o que ele prioriza em cada trilha e os gargalos.
+  // Treinador (nos Ajustes): foco (Automático / Tamanho / Velocidade / Desligado), o que ele prioriza em cada trilha e os gargalos.
   renderCoach(){
     const chips = $('coachChips'), lines = $('coachLines'); if(!chips) return;
     const cur = Coach.focus();
@@ -119,7 +119,6 @@ const UI = {
   },
   renderHome(){
     const s = Store.data, info = Progress.levelInfo(s.player.xp);
-    this.renderCoach();
     this.renderBenchCard();
     $('homeLevel').textContent = info.level;
     $('homeTitle').textContent = info.title;
@@ -1139,6 +1138,10 @@ const UI = {
       row.appendChild(seg); box.appendChild(row);
     };
 
+    // Treinador: retângulo próprio e expansível, o primeiro dos Ajustes (foco + o que ele prioriza + gargalos).
+    section('coach', t('coach_title'));
+    box.innerHTML = '<p class="map-sub">'+esc(t('coach_sub'))+'</p><div class="coach-chips" id="coachChips"></div><div id="coachLines"></div>';
+    this.renderCoach();
     section('goals', t('section_goals'));
     addSeg(t('daily_goal'), t('daily_goal_sub'), 'goalMode', [{v:'count',l:t('goal_mode_count')},{v:'time',l:t('goal_mode_time')}], ()=>{ this.buildAppSettings(); this.renderHome(); });
     {

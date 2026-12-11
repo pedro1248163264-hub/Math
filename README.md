@@ -113,7 +113,7 @@ Geradores: `fracSimplify`, `fracAddSubSimplify`, `fracOfQty`, `fracAddSubDiff(m,
 | 9 | Com números negativos | `−5x − 20 = −90` |
 | 10 | **`a(x + b) = cx + d`** | `2(x + 1) = x + 9` |
 
-**Migração:** `LADDERS.fracoes = {v:2, map:[1,3,4,7,9]}` e `LADDERS.equacoes = {v:2, map:[1,2,4,6,9]}` (level, estrelas, subida, recordes, dicas e histórico acompanham; quem tinha concluído reabre no primeiro level novo sem estrela). Cache atual do service worker: `mental-math-v2-33`.
+**Migração:** `LADDERS.fracoes = {v:2, map:[1,3,4,7,9]}` e `LADDERS.equacoes = {v:2, map:[1,2,4,6,9]}` (level, estrelas, subida, recordes, dicas e histórico acompanham; quem tinha concluído reabre no primeiro level novo sem estrela). Cache atual do service worker: `mental-math-v2-34`.
 
 ### Comparações, Base 10 e Unidades (3 trilhas novas)
 
