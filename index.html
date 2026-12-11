@@ -51,7 +51,9 @@
           <div class="streak-note" id="streakNote"></div>
         </div>
       </div>
-      <div class="week-strip" id="weekStrip"></div>
+      <div class="week-strip" id="weekStrip" role="list" aria-label="Últimos sete dias"></div>
+      <div class="home-progress" id="homeProgress" role="status"></div>
+      <button class="link-btn home-evolution-link" id="btnGoEvolution" data-i18n="home_evolution_link">Ver minha evolução</button>
     </div>
 
     <div class="card placement-card hidden" id="placementCard">
@@ -248,7 +250,19 @@
 
   <!-- ================= STATS ================= -->
   <section class="screen" id="screen-stats">
-    <div class="navbar"><div class="title" data-i18n="stats_title">Estatísticas</div></div>
+    <div class="navbar"><div class="title" data-i18n="stats_title">Minha evolução</div></div>
+
+    <div class="card goal-history-card">
+      <h2 class="goal-history-title" data-i18n="goal_history_title">Dias com a meta batida</h2>
+      <div class="section-title goal-history-head">
+        <button type="button" class="history-month-step" id="goalMonthPrev" data-i18n-aria="month_prev" aria-label="Mês anterior">‹</button>
+        <h3 id="goalMonthTitle" aria-live="polite"></h3>
+        <button type="button" class="history-month-step" id="goalMonthNext" data-i18n-aria="month_next" aria-label="Próximo mês">›</button>
+      </div>
+      <div class="goal-calendar-week" id="goalCalendarWeek"></div>
+      <div class="goal-calendar" id="goalCalendar" role="grid"></div>
+      <div class="goal-calendar-legend" id="goalCalendarLegend"></div>
+    </div>
 
     <div class="home-stats">
       <div class="home-stat"><div class="eyebrow" data-i18n="avg_accuracy">Precisão média</div><div class="v" id="statAcc" style="color:var(--good);">-</div><div class="s" id="statAccSub">-</div></div>

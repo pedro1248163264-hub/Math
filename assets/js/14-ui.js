@@ -19,6 +19,7 @@ const UI = {
   keypadMode:null,
   pulseHistory:[],
   openSettingsSections:new Set(),
+  goalMonthOffset:0,
 
   init(){
     applyI18N();
@@ -39,6 +40,9 @@ const UI = {
     $('btnAnotherRound').onclick = ()=>Session.start(Session.opts && Session.opts.onlyTrack && !Session.opts.size ? {onlyTrack:Session.opts.onlyTrack} : {});
     $('btnFinish').onclick = ()=>{ this.showScreen('home'); this.setTab('home'); this.renderHome(); };
     $('btnGoHistory').onclick = ()=>{ this.showScreen('stats'); this.renderStats(); this.setTab('stats'); };
+    $('btnGoEvolution').onclick = ()=>{ this.showScreen('stats'); this.renderStats(); this.setTab('stats'); };
+    $('goalMonthPrev').onclick = ()=>{ if(! $('goalMonthPrev').disabled){ this.goalMonthOffset--; this.renderGoalCalendar(); } };
+    $('goalMonthNext').onclick = ()=>{ if(this.goalMonthOffset<0){ this.goalMonthOffset++; this.renderGoalCalendar(); } };
     // Ao esconder o app no meio de uma conta, pausa (o tempo não pode correr com a tela apagada).
     document.addEventListener('visibilitychange', ()=>{
       if(document.hidden && Session.active && !Session.paused && !Session.waiting && Session.current && !Session.answering) Session.togglePause();
@@ -149,12 +153,16 @@ const UI = {
     $('streakNote').textContent = Progress.streakAtRisk() ? t('streak_risk') : (s.streak.best>1 ? t('streak_best')+': '+s.streak.best : '');
     // semana
     const wk = $('weekStrip'); wk.innerHTML = '';
-    Progress.weekStrip().forEach(d=>{
+    const week = Progress.weekStrip();
+    week.forEach(d=>{
       const el = document.createElement('div');
+      const state = d.hit ? t('goal_history_hit') : d.items>0 ? t('goal_history_practice') : t('goal_history_empty');
       el.className = 'wk'+(d.hit?' hit':d.items>0?' some':'')+(d.today?' today':'');
-      el.innerHTML = `<div class="dot">${d.hit?'✓':''}</div><div class="lb">${esc(d.label)}</div>`;
+      el.setAttribute('role','listitem'); el.setAttribute('aria-label', `${d.label}: ${state}`);
+      el.innerHTML = `<div class="dot">${d.hit?'🔥':d.items>0?'·':''}</div><div class="lb">${esc(d.label)}</div>`;
       wk.appendChild(el);
     });
+    $('homeProgress').textContent = tf('home_progress_days',{hit:week.filter(d=>d.hit).length})+' '+this.progressMessage();
     // CTA e cartões de contexto
     const placed = this.anyPlaced();
     $('placementCard').classList.toggle('hidden', placed);
@@ -173,6 +181,55 @@ const UI = {
     $('homeTotal').textContent = s.player.items;
     $('homeRounds').textContent = s.player.rounds;
     $('homeCombo').textContent = s.bestStreak||0;
+  },
+
+  progressMessage(){
+    const rounds = Store.data.history.filter(h=>h.completed && h.total>0);
+    if(rounds.length<6) return t('progress_encouragement');
+    const recent=rounds.slice(-5), prior=rounds.slice(-10,-5);
+    if(recent.length<3 || prior.length<3) return t('progress_encouragement');
+    const avg=(rows,key)=>{
+      const weight=rows.reduce((n,r)=>n+(r.total||0),0);
+      return weight ? rows.reduce((n,r)=>n+(r[key]||0)*(r.total||0),0)/weight : null;
+    };
+    const beforeAcc=avg(prior,'accuracy'), nowAcc=avg(recent,'accuracy');
+    const beforeTime=avg(prior,'avgTime'), nowTime=avg(recent,'avgTime');
+    const accGain=beforeAcc!=null&&nowAcc!=null?nowAcc-beforeAcc:0;
+    const speedGain=beforeTime>0&&nowTime>0?(beforeTime-nowTime)/beforeTime:0;
+    if(accGain>=0.03 && accGain*100>=speedGain*100) return tf('progress_accuracy_up',{n:Math.round(accGain*100)});
+    if(speedGain>=0.08) return tf('progress_speed_up',{n:Math.round(speedGain*100)});
+    return t('progress_encouragement');
+  },
+
+  renderGoalCalendar(){
+    const now=new Date(), shown=new Date(now.getFullYear(),now.getMonth()+this.goalMonthOffset,1);
+    const savedDays=Object.keys(Store.data.daily).sort(), earliest=savedDays.length?savedDays[0]:Progress.dayKey();
+    const earliestDate=new Date(earliest+'T12:00:00'), minOffset=(earliestDate.getFullYear()-now.getFullYear())*12+earliestDate.getMonth()-now.getMonth();
+    const year=shown.getFullYear(), month=shown.getMonth(), lang=Store.data.settings.appLang==='en'?'en':'pt';
+    $('goalMonthTitle').textContent=shown.toLocaleDateString(lang==='en'?'en-US':'pt-BR',{month:'long',year:'numeric'});
+    $('goalMonthPrev').disabled=this.goalMonthOffset<=minOffset;
+    $('goalMonthNext').disabled=this.goalMonthOffset>=0;
+    const weekdays=I18N[lang].days_short, week=$('goalCalendarWeek');
+    week.innerHTML='';
+    // Stored weekday labels start on Sunday; the calendar reads Monday to Sunday.
+    [...weekdays.slice(1),weekdays[0]].forEach(label=>{
+      const el=document.createElement('span'); el.textContent=label; el.setAttribute('aria-hidden','true'); week.appendChild(el);
+    });
+    const firstOffset=(new Date(year,month,1).getDay()+6)%7, days=new Date(year,month+1,0).getDate();
+    const today=Progress.dayKey(), grid=$('goalCalendar'); grid.innerHTML='';
+    for(let i=0;i<firstOffset;i++){
+      const blank=document.createElement('span'); blank.className='goal-day blank'; blank.setAttribute('role','presentation'); grid.appendChild(blank);
+    }
+    for(let day=1;day<=days;day++){
+      const key=year+'-'+Progress.pad(month+1)+'-'+Progress.pad(day), data=Store.data.daily[key], hit=!!(data&&data.goalHit), practiced=!!(data&&data.items>0);
+      const cell=document.createElement('div'); cell.className='goal-day'+(hit?' hit':practiced?' practiced':'')+(key===today?' today':'');
+      cell.setAttribute('role','gridcell');
+      const status=hit?t('goal_history_hit'):practiced?t('goal_history_practice'):t('goal_history_empty');
+      cell.setAttribute('aria-label',`${day} ${shown.toLocaleDateString(lang==='en'?'en-US':'pt-BR',{month:'long'})}: ${status}`);
+      cell.innerHTML=`<span class="goal-day-number">${day}</span><span class="goal-day-mark" aria-hidden="true">${hit?'🔥':practiced?'•':''}</span>`;
+      grid.appendChild(cell);
+    }
+    $('goalCalendarLegend').innerHTML=`<span><i class="legend-fire">🔥</i>${esc(t('goal_history_hit'))}</span><span><i class="legend-practice">•</i>${esc(t('goal_history_practice'))}</span>`;
   },
 
   /* Aviso "hora de exportar para a IA": aparece na Início (acima do Treinar) e no Resumo da rodada
@@ -1012,6 +1069,7 @@ const UI = {
 
   /* ===================== ESTATÍSTICAS ===================== */
   renderStats(){
+    this.renderGoalCalendar();
     const hist = Store.data.history;
     const ov = Analytics.overall(30);
     $('statAcc').textContent = ov.accuracy==null ? '—' : U.fmtPct(ov.accuracy);

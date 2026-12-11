@@ -382,9 +382,30 @@ svg.chart{width:100%; height:120px; overflow:visible;}
 .wk{display:flex; flex-direction:column; align-items:center; gap:5px; flex:1;}
 .wk .dot{width:26px; height:26px; border-radius:50%; background:var(--surface-2); border:2px solid transparent; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:800; color:#fff;}
 .wk.some .dot{background:rgba(79,70,229,0.35);}
-.wk.hit .dot{background:var(--good);}
+.wk.hit .dot{background:rgba(249,115,22,0.16); border-color:rgba(249,115,22,0.22); font-size:0.9rem;}
 .wk.today .dot{border-color:var(--accent);}
 .wk .lb{font-size:0.66rem; color:var(--dim); font-weight:600;}
+.home-progress{font-size:0.78rem; line-height:1.5; color:var(--muted); margin-top:12px;}
+.home-evolution-link{margin:6px auto 0; display:block;}
+.goal-history-card{padding:14px 16px;}
+.goal-history-title{margin:0 0 10px; font-size:.96rem;}
+.goal-history-head{justify-content:space-between; margin-bottom:12px;}
+.goal-history-head h3{margin:0; text-transform:capitalize; font-size:0.88rem; text-align:center;}
+.history-month-step{width:34px; height:34px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); color:var(--text); font-size:1.25rem; line-height:1;}
+.history-month-step:disabled{opacity:.35;}
+.goal-calendar-week,.goal-calendar{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; text-align:center;}
+.goal-calendar-week{margin-bottom:6px; color:var(--dim); font-size:.68rem; font-weight:700;}
+.goal-calendar-week span{padding:3px 0;}
+.goal-day{min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border:1px solid transparent; border-radius:11px; color:var(--muted); font-size:.8rem;}
+.goal-day.today{border-color:var(--accent); color:var(--text);}
+.goal-day.hit{background:rgba(249,115,22,.12); color:var(--text);}
+.goal-day.practiced:not(.hit){background:rgba(79,70,229,.10);}
+.goal-day-mark{height:15px; line-height:15px; font-size:.76rem;}
+.goal-day.hit .goal-day-mark,.legend-fire{color:#fb923c;}
+.goal-day.practiced:not(.hit) .goal-day-mark,.legend-practice{color:var(--accent);}
+.goal-calendar-legend{display:flex; justify-content:center; gap:18px; margin-top:12px; color:var(--dim); font-size:.72rem;}
+.goal-calendar-legend span{display:inline-flex; align-items:center; gap:5px;}
+.goal-calendar-legend i{font-style:normal; font-size:.9rem;}
 .placement-card{border-color:var(--accent); background:rgba(79,70,229,0.1);}
 .placement-card h2{font-size:1rem; margin-bottom:4px;}
 .test-banner{
@@ -684,6 +705,7 @@ html[data-visual-theme="minimal"] .track-card.open{
 }
 html[data-visual-theme="minimal"] .tc-detail,
 html[data-visual-theme="minimal"] .week-strip,
+html[data-visual-theme="minimal"] .goal-history-card,
 html[data-visual-theme="minimal"] .row{
   border-color:rgba(255,255,255,0.065);
 }
