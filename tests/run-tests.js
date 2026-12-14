@@ -344,6 +344,28 @@ ok(genProblems===0, 'geradores: '+genProblems+' problemas em '+genTotal+' itens 
 ok(contractProblems===0, 'contrato da fábrica: '+contractProblems+' itens incompletos → '+contractSamples.join(' | '));
 ok(['subtracao','multiplicacao','divisao'].every(k=>negItems[k]>0 && negAns[k]>0), 'subtração/multiplicação/divisão têm contas com sinal e respostas negativas nos levels finais '+JSON.stringify(negItems));
 ok(negAnswers>0, 'expressões podem ter resposta negativa ('+negAnswers+' vistas)');
+/* ---------- 1b. NÍVEIS MESTRE ACRESCENTADOS NAS TRILHAS CONCLUÍDAS ---------- */
+{
+  const added = {fracoes:[12,13], equacoes:[11,12], comparacoes:[10,11], potencias:[8,9]};
+  for(const key of Object.keys(added)){
+    const oldTop = added[key][0]-1;
+    ok(TRACKS[key].levels.length===added[key][added[key].length-1], key+': a escada termina nos novos níveis mestre');
+    ok(TRACKS[key].levels[oldTop].goal>TRACKS[key].levels[oldTop-1].goal, key+': nível mestre tem meta maior que a do antigo topo');
+    for(const L of added[key]){
+      const set = new Set(); let bad = 0;
+      for(let i=0;i<300;i++){
+        const it = Engine.generateItem(key, L, Math.random(), {});
+        set.add(it.exprText);
+        if(!Number.isFinite(it.answer)) bad++;
+        for(const lang of ['pt-BR','en-US']){
+          const sp = spokenPhrase(it, lang);
+          if(!sp || /undefined|NaN|\\[object/.test(sp)) bad++;
+        }
+      }
+      ok(bad===0 && set.size>=25, key+' L'+L+': nível mestre gera contas válidas, variadas e faladas ('+set.size+' distintas, '+bad+' ruins)');
+    }
+  }
+}
 // metas de tempo crescem ao longo de cada trilha (exceto o salto proposital de multiplicação/raiz) e existe dica nos dois idiomas
 for(const key of TRACK_ORDER){
   TRACKS[key].levels.forEach((l,i)=>{
@@ -394,7 +416,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   // Regressão: nada de casos óbvios (ex.: 25% de 4² ? 5³ → 4 contra 125) nas trilhas de porcentagem,
   // quase-empates e mistas. Os níveis 4 (mesmo expoente) e 6 (sinais) são conceituais e ficam de fora.
   let cmpFar = 0, cmpEq = 0, cmpTot = 0;
-  for(const L of [1,2,3,5,7,8,9]) for(const m of [0.5,1]) for(let i=0;i<200;i++){
+  for(const L of [1,2,3,5,7,8,9,10,11]) for(const m of [0.5,1]) for(let i=0;i<200;i++){
     const it = Engine.generateItem('comparacoes', L, m, {});
     const a = it.left.num/it.left.den, b = it.right.num/it.right.den;
     if(Math.abs(a-b)/Math.max(Math.abs(a),Math.abs(b))>0.30) cmpFar++;
@@ -696,6 +718,21 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
     const dn = Store.normalize({tracks:{fracoes:{placed:true, level:5, done:true, stars:allF}, equacoes:{placed:true, level:5, done:true, stars:allF}}}).tracks;
     ok(!dn.fracoes.done && dn.fracoes.level===2 && !dn.equacoes.done && dn.equacoes.level===3, 'frações/equações concluídas antes reabrem no 1º level novo sem estrela: '+dn.fracoes.level+'/'+dn.equacoes.level);
     ok(Engine.newTrack('fracoes').ladder===2 && Engine.newTrack('equacoes').ladder===2, 'frações/equações novas já nascem na escada nova');
+  }
+  // trilhas já concluídas (Mestre) reabrem no 1º nível acrescentado, sem perder estrelas/patente antiga
+  {
+    const oldTops = {fracoes:11, equacoes:10, comparacoes:9, potencias:7}, oldTracks = {};
+    Object.keys(oldTops).forEach(k=>{
+      const stars = {}; for(let l=1;l<=oldTops[k];l++) stars[l]=3;
+      oldTracks[k] = {ladder:2, placed:true, level:oldTops[k], nlev:oldTops[k], done:true, rank:3, stars};
+    });
+    const reopened = Store.normalize({tracks:oldTracks}).tracks;
+    Object.keys(oldTops).forEach(k=>{
+      const tr = reopened[k], first = oldTops[k]+1;
+      ok(!tr.done && tr.level===first && tr.extOpened===first && tr.nlev===TRACKS[k].levels.length && tr.rank===0,
+        k+': Mestre reabre no novo nível '+first+' ('+JSON.stringify({done:tr.done,level:tr.level,extOpened:tr.extOpened,nlev:tr.nlev,rank:tr.rank})+')');
+      ok(tr.stars[oldTops[k]]===3 && !tr.stars[TRACKS[k].levels.length], k+': estrelas antigas ficam; nível novo começa sem estrela');
+    });
   }
   // resposta em fração simplificada: só a forma irredutível vale
   {
@@ -1657,13 +1694,13 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
       divisao:[1200,1800,2400,2800,3800,4400,5000,6000,7000,8000,9000,10500],
       porcentagem:[1800,2400,3000,3600,4000,5500],
       decimais:[2000,2800,3600,3000,4200,5500],
-      fracoes:[1800,3200,3000,3500,4800,3500,4200,6000,5500,7000,8500],
+      fracoes:[1800,3200,3000,3500,4800,3500,4200,6000,5500,7000,8500,9000,10000],
       expressoes:[3000,3800,4200,6000,5500,7000,5000,6000,7500,9000,7000,7500,8500,9500,10000],
-      equacoes:[2500,3000,3200,4000,4500,5500,5000,6000,7500,7000],
-      comparacoes:[2200,2600,3200,3000,3600,3800,3400,4200,4800],
+      equacoes:[2500,3000,3200,4000,4500,5500,5000,6000,7500,7000,8000,9000],
+      comparacoes:[2200,2600,3200,3000,3600,3800,3400,4200,4800,5200,6000],
       base10:[1800,2300,2600,2800,3400,3200,3800,4000,4600],
       unidades:[2000,2600,3600,2200,2200,2600,3400,3800,4200],
-      potencias:[2200,2900,3500,2600,3400,4200,5200],
+      potencias:[2200,2900,3500,2600,3400,4200,5200,5600,6500],
       razoes:[2500,3600,3800,4500,4800,5200]
     };
     const tight = [];

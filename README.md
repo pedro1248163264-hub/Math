@@ -10,9 +10,9 @@ Aplicativo local de treino de cálculo mental. Abra `index.html` no navegador: n
 
 ## Conteúdo
 
-Há 14 trilhas. Soma (14 níveis), Subtração (13), Multiplicação (14), Divisão (12), Porcentagem (6), Decimais (6), Frações (11), Expressões (15), Equações (10), Comparações (9), Base 10 (9), Unidades (9), Potências e raízes (7) e Razões e proporções (6). As quatro operações básicas começam ativas; as demais podem ser ativadas na aba **Trilhas**.
+Há 14 trilhas. Soma (14 níveis), Subtração (13), Multiplicação (14), Divisão (12), Porcentagem (6), Decimais (6), Frações (13), Expressões (15), Equações (12), Comparações (11), Base 10 (9), Unidades (9), Potências e raízes (9) e Razões e proporções (6). As quatro operações básicas começam ativas; as demais podem ser ativadas na aba **Trilhas**.
 
-As trilhas vão de operações e equivalências a expressões, equações, medidas e proporcionalidade. Cada nível define a forma e os limites matemáticos dos exercícios. O **Modo livre** permite escolher qualquer trilha e nível sem afetar o progresso adaptativo.
+As trilhas vão de operações e equivalências a expressões, equações, medidas e proporcionalidade. Cada nível define a forma e os limites matemáticos dos exercícios. Frações, Equações, Comparações e Potências e raízes terminam em níveis de **desafio mestre**: quem já havia concluído a trilha reabre no primeiro nível novo, com as estrelas antigas preservadas. O **Modo livre** permite escolher qualquer trilha e nível sem afetar o progresso adaptativo.
 
 ## Progresso e seleção
 

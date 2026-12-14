@@ -839,6 +839,67 @@ function cmpPctPow(m){
   return it;
 }
 
+function cmpRootPower(m){
+  const tol = cmpTol(0.28, 0.10, m);
+  const leftPool = [];
+  for(let b=2;b<=15;b++) leftPool.push(cmpOp('√'+(b*b), b, 1));
+  for(let b=2;b<=12;b++) for(let e=2;e<=3;e++){ const v=Math.pow(b,e); if(v<=1500) leftPool.push(cmpOp(String(b)+toSup(e), v, 1)); }
+  const usable = leftPool.filter(x=>x.num/x.den >= Math.ceil(1/tol));   // valor pequeno demais só daria empate
+  const L = U.choice(usable.length ? usable : leftPool), lv = L.num/L.den, lo = lv*(1-tol), hi = lv*(1+tol), rightPool = [];
+  const add = (texto, v)=>{ if(v>=1 && v<=2000 && v>=lo && v<=hi) rightPool.push(cmpOp(texto, v, 1)); };
+  for(let b=2;b<=15;b++) add('√'+(b*b), b);
+  for(let b=2;b<=12;b++) for(let e=2;e<=3;e++){
+    const v=Math.pow(b,e), p=String(b)+toSup(e);
+    add(p, v);
+    const kMax=Math.min(12, Math.max(1, Math.floor(Math.max(Math.abs(lo-v), Math.abs(hi-v)))));
+    for(let k=-kMax;k<=kMax;k++) if(k!==0) add(p+(k>0?' + '+k:' − '+(-k)), v+k);
+  }
+  for(let sq=2;sq<=20;sq++){
+    const t='√'+(sq*sq);
+    add(t, sq);
+    const kMax=Math.min(10, Math.max(1, Math.floor(Math.max(Math.abs(lo-sq), Math.abs(hi-sq)))));
+    for(let k=-kMax;k<=kMax;k++) if(k!==0) add(t+(k>0?' + '+k:' − '+(-k)), sq+k);
+  }
+  if(!rightPool.length) return cmpItem(cmpOp('√144',12,1), cmpOp('3'+toSup(2)+' + 2',11,1), {family:'rootpow', gap:1/12});
+  const near = rightPool.filter(x=>x.num!==lv);
+  const R = U.choice(near.length && Math.random()>0.08 ? near : rightPool);
+  const it = cmpItem(L, R, {family:'rootpow'});
+  it.features.gap = cmpGap(L,R);
+  return it;
+}
+function cmpMasterMix(m){
+  const r = Math.random(), tol = cmpTol(0.28, 0.10, m);
+  if(r < 0.34){
+    const b=rr(2, mix(4,9,m)), e=rr(2, b<=3?5:4), pv=Math.pow(b,e);
+    if(pv>1500) return cmpRootPower(m);
+    const d=U.choice([4,5,6,8,10]), nMax=Math.max(1, Math.min(d-1, Math.ceil(pv*1.2))), opts=[];
+    for(let nn=1;nn<=nMax;nn++) for(const delta of [-1,0,1]){
+      const unit=Math.max(1, Math.round(pv/nn)+delta), val=nn*unit;
+      const gap=Math.abs(pv-val)/Math.max(pv,val);
+      if(gap<=tol) opts.push({n:nn,unit,gap});
+    }
+    if(!opts.length) return cmpRootPower(m);
+    const near=opts.filter(x=>x.gap>0);
+    const pick=U.choice(near.length && Math.random()>0.08 ? near : opts);
+    return cmpItem(cmpPower(b,e), cmpFracOf(pick.n,d,d*pick.unit), {family:'master', gap:pick.gap});
+  } else if(r < 0.67){
+    const p=U.choice([20,25,40,50,75]), b=rr(2,mix(3,6,m)), e=rr(3,4), pv=Math.pow(b,e);
+    const target=p*pv/100;
+    if((p*pv)%100!==0 || target>1500 || target<2) return cmpRootPower(m);
+    const opts=[];
+    for(let sq=2;sq<=Math.min(20, Math.ceil(target*1.3));sq++) for(const jitter of [-1,0,1]){
+      const k=Math.round(target-sq)+jitter;
+      if(k<1) continue;
+      const val=sq+k, gap=Math.abs(target-val)/Math.max(target,val);
+      if(gap<=tol) opts.push({sq,k,gap});
+    }
+    if(!opts.length) return cmpRootPower(m);
+    const near=opts.filter(x=>x.gap>0);
+    const pick=U.choice(near.length && Math.random()>0.08 ? near : opts);
+    return cmpItem(cmpPctOfPower(p,b,e), cmpOp('√'+(pick.sq*pick.sq)+' + '+pick.k, pick.sq+pick.k, 1), {family:'master', gap:pick.gap});
+  }
+  return cmpRootPower(m);
+}
 /* ---------- Base 10 (trilha própria) ----------
    L1–3 usam termos normais (inteiro/decimal × ou ÷ 10/100/1000). L4 em diante usam
    potência de dez e, nos levels de equação, o `op:'base10'` com o modo em `mode`. */
@@ -1030,6 +1091,43 @@ function powerMixed(m){
   const tree=X.bin(op,X.pow(X.num(a),2),X.pow(X.num(b),2));
   return treeItem(tree);
 }
+
+function powerBig(m){
+  const r = Math.random();
+  if(r < 0.35) return powerExercise(rr(11, mix(12,15,m)), 2);
+  if(r < 0.5) return powerExercise(2, -rr(1,4));
+  if(r < 0.65) return powerExercise(U.choice([3,4,5]), 4);
+  const b=rr(9,mix(11,15,m)), k=rr(1,mix(6,20,m));
+  const op=r<0.825 ? 'soma' : 'subtracao';
+  return treeItem(X.bin(op, X.pow(X.num(b),2), X.num(k)));
+}
+function powerMixedHard(m){
+  const kind = U.choice(['sumSq','mulSquare','sumCubes','mulPow','rootSum','rootDiff']);
+  if(kind==='sumSq'){
+    const a=rr(8,mix(11,15,m)), b=rr(3,mix(6,12,m));
+    return treeItem(X.bin('soma', X.pow(X.num(a),2), X.pow(X.num(b),2)));
+  }
+  if(kind==='mulSquare'){
+    const a=rr(4,mix(7,12,m)), b=rr(3,mix(6,15,m));
+    return treeItem(X.bin('multiplicacao', X.pow(X.num(a),2), X.num(b)));
+  }
+  if(kind==='sumCubes'){
+    const a=rr(2,mix(3,5,m)), b=rr(2,mix(3,5,m));
+    return treeItem(X.bin('soma', X.pow(X.num(a),3), X.pow(X.num(b),3)));
+  }
+  if(kind==='rootSum'){
+    const k=rr(6,mix(10,20,m)), a=rr(3,mix(6,12,m));
+    const terms=[termRoot(k), termPower(a,2)], ops=['soma'];
+    return {op:'expressao_encadeada', terms, ops, answer:k+a*a, exprText:chainText(terms,ops), features:{root:true,steps:2}};
+  }
+  if(kind==='rootDiff'){
+    const a=rr(3,4), k=rr(6,mix(10,20,m));
+    const terms=[termPower(a,3), termRoot(k)], ops=['subtracao'];
+    return {op:'expressao_encadeada', terms, ops, answer:a*a*a-k, exprText:chainText(terms,ops), features:{root:true,steps:2}};
+  }
+  const a=rr(2,mix(4,9,m)), b=rr(2,4);
+  return treeItem(X.bin('multiplicacao', X.pow(X.num(a),2), X.pow(X.num(b),2)));
+}
 function ratioSimplify(m){
   const n=rr(2,mix(4,18,m)), d=rr(2,mix(5,20,m)), g=gcd2(n,d);
   return {op:'razao',a:n,b:d,answer:(n/g)/(d/g),answerFrac:{n:n/g,d:d/g},exprText:`${n} : ${d}`,speech:[`Simplifique a razão ${n} para ${d}.`,`Simplify the ratio ${n} to ${d}.`],features:{simplify:true,ratio:true}};
@@ -1062,6 +1160,30 @@ function ratioCombined(m){
 }
 
 /* ---------- as trilhas ---------- */
+
+function eqNegBoth(m){
+  let x,a,c,B,d,t=0;
+  do{ x=rr(-mix(8,25,m), mix(8,25,m)); a=rr(2,mix(4,12,m))*(Math.random()<0.5?-1:1);
+      c=rr(1,mix(3,10,m))*(Math.random()<0.5?-1:1);
+      B=rr(-mix(20,90,m), mix(20,90,m)); d=(a-c)*x+B; t++; }
+  while((a===c || x===0 || Math.abs(d)>1999) && t<60);
+  if(a===c || x===0){ a=-3; c=-1; x=6; B=5; d=(a-c)*x+B; }
+  return eqItem(a,B,c,d,x);
+}
+function eqMasterMix(m){
+  const r=Math.random();
+  if(r<0.34) return eqParenBoth(Math.min(1,m+0.2));
+  if(r<0.67) return eqNegBoth(m);
+  return eqProportion(m);
+}
+
+function fracMasterMix(m){
+  const r = Math.random(), hard = Math.min(1, m+0.15);
+  if(r < 0.34) return fracAddSubDiff(hard, 'other');
+  if(r < 0.67) return fracMulDivSimplify(hard);
+  return fracOfQty(hard);
+}
+
 const TRACKS = {
   soma:{ sym:'+', color:'#22C55E', op:'soma', label:['Soma','Addition'], levels:[
     {n:['Unidades','Single digits'], goal:1000, shape:[1,1],
@@ -1327,7 +1449,13 @@ const TRACKS = {
      gen(m,tr){ return fracMulDivSimplify(m); }},
     {n:['Soma e subtração (denominadores diferentes)','Add/subtract (different denominators)'], goal:8500, shape:null,
      tip:['Ache um denominador comum e simplifique: 1/2 + 1/3 = 3/6 + 2/6 = 5/6.','Find a common denominator and simplify: 1/2 + 1/3 = 3/6 + 2/6 = 5/6.'],
-     gen(m,tr){ return fracAddSubDiff(m, 'other'); }}
+     gen(m,tr){ return fracAddSubDiff(m, 'other'); }},
+    {n:['Frações mistas: operação e simplificação','Mixed fractions: operation and simplification'], goal:9000,shape:null,
+     tip:['Escolha a estratégia certa: denominador comum para +/−, cancelamento para ×/÷.','Pick the right strategy: common denominator for +/−, cancellation for ×/÷.'],
+     gen(m,tr){ return fracMasterMix(m); }},
+    {n:['Desafio mestre de frações','Master fraction challenge'], goal:10000,shape:null,
+     tip:['Números maiores e mais cancelamento. Simplifique no final.','Bigger numbers and more cancellation. Simplify at the end.'],
+     gen(m,tr){ return fracMasterMix(Math.min(1, m+0.25)); }}
   ]},
 
   expressoes:{ sym:'( )', color:'#3B82F6', op:'expressao', label:['Expressões','Expressions'], levels:[
@@ -1420,7 +1548,13 @@ const TRACKS = {
        return eqItem(a,B,c,d,x); }},
     {n:['a(x + b) = cx + d','a(x + b) = cx + d'], goal:7000, shape:null,
      tip:['Distribua o a, junte os x de um lado e os números do outro. 2(x + 1) = x + 9 → 2x + 2 = x + 9 → x = 7.','Distribute a, gather the x terms on one side and the numbers on the other. 2(x + 1) = x + 9 → 2x + 2 = x + 9 → x = 7.'],
-     gen(m,tr){ return eqParenBoth(m); }}
+     gen(m,tr){ return eqParenBoth(m); }},
+    {n:['Equações com negativos dos dois lados','Equations with negatives on both sides'], goal:8000, shape:null,
+     tip:['Mova os termos com calma e cuide dos sinais: −3x + 5 = −x − 7.','Move terms carefully and watch the signs: −3x + 5 = −x − 7.'],
+     gen(m,tr){ return eqNegBoth(m); }},
+    {n:['Equações mistas (desafio mestre)','Mixed equations (master challenge)'], goal:9000, shape:null,
+     tip:['Mistura parênteses, fração e x dos dois lados. Faça um passo de cada vez.','Mixes parentheses, fractions and x on both sides. Take one step at a time.'],
+     gen(m,tr){ return eqMasterMix(m); }}
   ]},
 
   comparacoes:{ sym:'?', color:'#A855F7', op:'comparacao', label:['Comparações','Comparisons'], levels:[
@@ -1450,7 +1584,13 @@ const TRACKS = {
      gen(m,tr){ return cmpPowFracOf(m); }},
     {n:['Misturas com porcentagem e potência','Percentages and powers mixed'], goal:4800, shape:null,
      tip:['Faça primeiro a potência e depois a porcentagem dela: 50% de 2⁵ = metade de 32 = 16; compare com 3² = 9.','Do the power first, then the percentage of it: 50% of 2⁵ = half of 32 = 16; compare with 3² = 9.'],
-     gen(m,tr){ return cmpPctPow(m); }}
+     gen(m,tr){ return cmpPctPow(m); }},
+    {n:['Comparações com raízes e potências','Comparisons with roots and powers'], goal:5200, shape:null,
+     tip:['Resolva cada lado antes de comparar: √144 = 12 e 2³ + 3 = 11, então 12 > 11.','Evaluate each side before comparing: √144 = 12 and 2³ + 3 = 11, so 12 > 11.'],
+     gen(m,tr){ return cmpRootPower(m); }},
+    {n:['Comparações mistas difíceis','Hard mixed comparisons'], goal:6000, shape:null,
+     tip:['Junte tudo: potências, raízes, frações e porcentagens. Calcule cada lado com calma.','Combine everything: powers, roots, fractions and percentages. Evaluate each side carefully.'],
+     gen(m,tr){ return cmpMasterMix(m); }}
   ]},
 
   base10:{ sym:'10ⁿ', color:'#0EA5E9', op:'base10', label:['Base 10','Base 10'], levels:[
@@ -1534,7 +1674,13 @@ const TRACKS = {
      gen(m){ if(Math.random()<0.65) return powerExercise(U.choice([2,3,5,10]),-rr(1,mix(2,4,m))); return powerExercise(U.choice([2,3,5]),rr(2,4)); }},
     {n:['Combinar raízes e potências','Combining roots and powers'],goal:5200,shape:null,
      tip:['Resolva cada potência ou raiz e depois faça a operação restante.','Evaluate each power or root, then do the remaining operation.'],
-     gen(m){ return powerMixed(m); }}
+     gen(m){ return powerMixed(m); }},
+    {n:['Quadrados maiores e potências de 2','Larger squares and powers of 2'],goal:5600,shape:null,
+     tip:['Reconheça padrões úteis: 12²=144, 15²=225, 2⁴=16 e 2⁻²=1/4.','Know handy patterns: 12²=144, 15²=225, 2⁴=16 and 2⁻²=1/4.'],
+     gen(m){ return powerBig(m); }},
+    {n:['Expressões com potências e raízes','Expressions with powers and roots'],goal:6500,shape:null,
+     tip:['Calcule cada potência/raiz primeiro, depois some ou subtraia. Ex.: 2⁵ + √81 = 32 + 9 = 41.','Evaluate each power/root first, then add or subtract. Ex.: 2⁵ + √81 = 32 + 9 = 41.'],
+     gen(m){ return powerMixedHard(m); }}
   ]},
 
   razoes:{ sym:'a:b', color:'#14B8A6', op:'razao', label:['Razões e proporções','Ratios and proportions'], levels:[
@@ -1601,7 +1747,8 @@ const TRACK_TOPICS = {
     {id:'simplify', levels:[2], name:['Simplificação','Simplification']},
     {id:'addsub', levels:[4,5,8,11], name:['Soma e subtração','Add and subtract']},
     {id:'ofqty', levels:[6], name:['Fração de uma quantidade','Fraction of a quantity']},
-    {id:'muldiv', levels:[7,10], name:['Multiplicação e divisão','Multiply and divide']}
+    {id:'muldiv', levels:[7,10], name:['Multiplicação e divisão','Multiply and divide']},
+    {id:'master', levels:[12,13], name:['Desafio mestre','Master challenge']}
   ],
   expressoes:[
     {id:'parens', levels:[1,2,4], name:['Parênteses','Parentheses']},
@@ -1616,12 +1763,13 @@ const TRACK_TOPICS = {
     {id:'parens', levels:[5,10], name:['Parênteses','Parentheses']},
     {id:'both', levels:[6], name:['x dos dois lados','x on both sides']},
     {id:'proportion', levels:[8], name:['Proporção','Proportion']},
-    {id:'negative', levels:[9], name:['Números negativos','Negative numbers']}
+    {id:'negative', levels:[9,11], name:['Números negativos','Negative numbers']},
+    {id:'master', levels:[12], name:['Desafio mestre','Master challenge']}
   ],
   comparacoes:[
     {id:'pct', levels:[1,2,3], name:['Porcentagem','Percentages']},
     {id:'pow', levels:[4,5,6], name:['Potência','Powers']},
-    {id:'mixed', levels:[7,8,9], name:['Misto','Mixed']}
+    {id:'mixed', levels:[7,8,9,10,11], name:['Misto','Mixed']}
   ],
   base10:[
     {id:'shift', levels:[1,2,3], name:['Deslocar a vírgula','Move the decimal point']},
@@ -1636,8 +1784,8 @@ const TRACK_TOPICS = {
     {id:'speed', levels:[9], name:['Velocidade','Speed']}
   ],
   potencias:[
-    {id:'powers',levels:[1,2,3,6],name:['Potências','Powers']},
-    {id:'roots',levels:[4,5,7],name:['Raízes e combinações','Roots and combinations']}
+    {id:'powers',levels:[1,2,3,6,8],name:['Potências','Powers']},
+    {id:'roots',levels:[4,5,7,9],name:['Raízes e combinações','Roots and combinations']}
   ],
   razoes:[
     {id:'simplify',levels:[1],name:['Simplificar razões','Simplify ratios']},
