@@ -391,6 +391,18 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   }
   ok(cmpBad===0, 'comparações: operandos inteiros e relação exata por multiplicação cruzada');
   ok(maxCmp<=2000, 'comparações: valores dos operandos ficam ≤ 2000 ('+maxCmp.toFixed(1)+')');
+  // Regressão: nada de casos óbvios (ex.: 25% de 4² ? 5³ → 4 contra 125) nas trilhas de porcentagem,
+  // quase-empates e mistas. Os níveis 4 (mesmo expoente) e 6 (sinais) são conceituais e ficam de fora.
+  let cmpFar = 0, cmpEq = 0, cmpTot = 0;
+  for(const L of [1,2,3,5,7,8,9]) for(const m of [0.5,1]) for(let i=0;i<200;i++){
+    const it = Engine.generateItem('comparacoes', L, m, {});
+    const a = it.left.num/it.left.den, b = it.right.num/it.right.den;
+    if(Math.abs(a-b)/Math.max(Math.abs(a),Math.abs(b))>0.30) cmpFar++;
+    if(it.answer===0) cmpEq++;
+    cmpTot++;
+  }
+  ok(cmpFar===0, 'comparações: os dois lados ficam a ≤ 30% um do outro nos níveis não conceituais ('+cmpFar+' fora)');
+  ok(cmpEq/cmpTot<0.25, 'comparações: "=" não domina a trilha ('+(100*cmpEq/cmpTot).toFixed(0)+'%)');
 
   // Unidades: o fator guardado confere com a tabela e a escada completa fica em valores pequenos.
   let unitBad = 0, ladderMax = 0;

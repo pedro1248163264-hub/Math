@@ -721,62 +721,122 @@ function cmpItem(left, right, features){
   return {op:'comparacao', left, right, answer:diff<0n?-1:diff>0n?1:0,
     exprText:`${left.texto} ? ${right.texto}`, features:features||{}};
 }
+/* ---------- Proximidade dos dois lados ----------
+   Sem isso, sorteios independentes geram casos óbvios (25% de 4² ? 5³ → 4 contra 125) mesmo nos
+   níveis mais altos. A "distância relativa" é |a − b| / max(|a|, |b|): 0 = igual, ~1 = muito
+   diferente. A tolerância encolhe com a dificuldade m (0 → folgada, 1 → apertada). Se nenhuma
+   tentativa chegar na tolerância, usa a mais próxima já sorteada (nunca trava a sessão). */
+function cmpGap(l, r){
+  const a = l.num/l.den, b = r.num/r.den, M = Math.max(Math.abs(a), Math.abs(b));
+  return M===0 ? 0 : Math.abs(a-b)/M;
+}
+function cmpTol(loose, tight, m){ return loose + (tight-loose)*U.clamp(m,0,1); }
+function cmpClose(make, tol, tries, eqProb){
+  const pEq = eqProb==null ? 0.12 : eqProb;   // fatia de "=" (treina o sinal de igual sem dominar)
+  let best = null, bestGap = Infinity, last = null;
+  for(let i=0; i<(tries||150); i++){
+    const it = make(), g = cmpGap(it.left, it.right);
+    last = it;
+    if(g===0){ if(Math.random()<pEq){ it.features.gap = 0; return it; } continue; }
+    if(g<=tol){ it.features.gap = g; return it; }
+    if(g<bestGap){ best = it; bestGap = g; }
+  }
+  const out = best || last;
+  out.features.gap = best ? bestGap : 0;
+  return out;
+}
 function cmpSimplePct(m){
   const ps = [10,20,25,50,75];
-  const p1 = U.choice(ps), b1 = pctExact(p1, 10*rr(2, mix(6,30,m)), 10);
-  // de vez em quando, o mesmo valor dos dois lados (treina o sinal de igual)
-  if(Math.random()<0.12) return cmpItem(cmpPctOf(p1,b1), cmpPctOf(p1,b1), {family:'pct'});
-  const p2 = U.choice(ps), b2 = pctExact(p2, 10*rr(2, mix(6,30,m)), 10);
-  return cmpItem(cmpPctOf(p1,b1), cmpPctOf(p2,b2), {family:'pct'});
+  return cmpClose(()=>{
+    const p1 = U.choice(ps), b1 = pctExact(p1, 10*rr(2, mix(6,30,m)), 10);
+    // empates (valores iguais por contas diferentes) são dosados por cmpClose
+    const p2 = U.choice(ps), b2 = pctExact(p2, 10*rr(2, mix(6,30,m)), 10);
+    return cmpItem(cmpPctOf(p1,b1), cmpPctOf(p2,b2), {family:'pct'});
+  }, cmpTol(0.30, 0.08, m), 250);
 }
 function cmpDiscountPair(m){
   const ps = [10,20,25,30,50];
-  const p1 = U.choice(ps), b1 = 10*rr(3, mix(6,36,m));
-  const p2 = U.choice(ps), b2 = 10*rr(3, mix(6,36,m));
-  return cmpItem(cmpDiscount(p1,b1), cmpDiscount(p2,b2), {family:'pct'});
+  return cmpClose(()=>{
+    const p1 = U.choice(ps), b1 = 10*rr(3, mix(6,36,m));
+    const p2 = U.choice(ps), b2 = 10*rr(3, mix(6,36,m));
+    return cmpItem(cmpDiscount(p1,b1), cmpDiscount(p2,b2), {family:'pct'});
+  }, cmpTol(0.25, 0.05, m), 250);
 }
 function cmpSuccessivePair(m){
   const ps = [5,10,20,25,30,50];
   const base = 100*rr(1, mix(3,8,m));
-  const p1 = U.choice(ps), p2 = U.choice(ps);
-  return cmpItem(cmpSuccessive(base,p1,p2), cmpOp(String(base), base, 1, {voice:`${base}`}), {family:'pct'});
+  return cmpClose(()=>{
+    const p1 = U.choice(ps), p2 = U.choice(ps);
+    return cmpItem(cmpSuccessive(base,p1,p2), cmpOp(String(base), base, 1, {voice:`${base}`}), {family:'pct'});
+  }, cmpTol(0.25, 0.06, m));
 }
 function cmpSameExp(m){
   const exp = U.choice([2,2,3,4]);
   const hi = exp===4 ? 6 : exp===3 ? 8 : 12;
-  const b1 = rr(2, mix(hi-2,hi,m)), b2 = rr(2, mix(hi-2,hi,m));
+  const b1 = rr(mix(3,hi-3,m), mix(hi-2,hi,m));
+  // fácil: bases até 3 de distância; difícil: bases vizinhas (7³ ? 8³)
+  const step = m>=0.5 ? 1 : rr(1,3);
+  const opts = [b1-step, b1+step].filter(x=>x>=2 && x<=hi);   // nunca passa de `hi` (valores ≤ 2000)
+  const b2 = opts.length ? U.choice(opts) : (b1>2 ? b1-1 : b1+1);
   return cmpItem(cmpPower(b1,exp), cmpPower(b2,exp), {family:'pow'});
 }
 function cmpNearPowers(m){
-  const cases = [[2,5,5,2],[2,10,10,3],[3,4,4,3],[4,3,5,2],[2,8,4,4],[5,2,3,3],[2,9,8,3]];
+  const cases = [[2,5,5,2],[2,10,10,3],[3,4,4,3],[5,3,2,7],[2,8,4,4],[5,2,3,3],[2,9,8,3],[3,5,2,8],[6,2,2,5],[4,4,3,5],[3,3,2,5],[6,3,2,8],[5,4,2,9]];
   const [b1,e1,b2,e2] = U.choice(cases);
   return cmpItem(cmpPower(b1,e1), cmpPower(b2,e2), {family:'pow'});
 }
 function cmpSignedPowers(m){
-  const cases = [[-2,3,-3,2],[-3,2,-2,3],[-2,3,-2,2],[-4,2,-2,4],[-1,3,-1,2],[-3,3,-3,2],[-2,4,-4,2]];
+  const cases = [[-2,3,-3,2],[-3,2,2,3],[-2,4,3,2],[-2,3,-2,5],[-3,3,-2,5],[-2,7,-5,3],[-4,2,-2,4],[-5,2,-3,3],[-3,2,-2,3],[-2,4,-4,2],[-2,6,-4,3]];
   const [b1,e1,b2,e2] = U.choice(cases);
   return cmpItem(cmpPower(b1,e1), cmpPower(b2,e2), {family:'pow'});
 }
 function cmpFracPct(m){
-  const d = rr(2, mix(8,12,m)), n = rr(1, d-1);
-  const p = U.choice([10,20,25,30,35,40,50,60,75]);
-  if(Math.random()<0.15 && (n*100)%d===0){
-    const pe = n*100/d;
-    return cmpItem(cmpFrac(n,d), cmpPct(pe), {family:'mixed', kind:'equal'});
-  }
-  return cmpItem(cmpFrac(n,d), cmpPct(p), {family:'mixed'});
+  return cmpClose(()=>{
+    const d = rr(2, mix(8,12,m)), n = rr(1, d-1);
+    if(Math.random()<0.15 && (n*100)%d===0){
+      const pe = n*100/d;
+      return cmpItem(cmpFrac(n,d), cmpPct(pe), {family:'mixed', kind:'equal'});
+    }
+    return cmpItem(cmpFrac(n,d), cmpPct(5*rr(2,19)), {family:'mixed'});
+  }, cmpTol(0.25, 0.08, m), 300);
 }
 function cmpPowFracOf(m){
-  const base = rr(2,4), exp = rr(2,4), pv = Math.pow(base, exp);
-  const d = rr(2,6), n = rr(1, d-1);
-  const unit = Math.max(1, Math.round(pv/n));   // valor da fração fica perto da potência
-  const total = d*unit;
-  return cmpItem(cmpPower(base,exp), cmpFracOf(n,d,total), {family:'mixed'});
+  return cmpClose(()=>{
+    const base = rr(2,4), exp = rr(2,4), pv = Math.pow(base, exp);
+    const d = rr(2,6), n = rr(1, d-1);
+    const unit = Math.max(1, Math.round(pv/n) + U.choice([-1,0,0,1]));   // valor da fração fica perto da potência (às vezes empata)
+    const total = d*unit;
+    return cmpItem(cmpPower(base,exp), cmpFracOf(n,d,total), {family:'mixed'});
+  }, cmpTol(0.20, 0.10, m), 300);
+}
+/* p% de b^e (resultado inteiro) contra outra potência: monta todos os pares possíveis e sorteia
+   entre os que estão dentro da tolerância, em vez de sortear às cegas (75% de 3³ ? 4³). */
+let CMP_PCTPOW_POOL = null;
+function cmpPctPowPool(){
+  if(CMP_PCTPOW_POOL) return CMP_PCTPOW_POOL;
+  const lefts = [], rights = [];
+  for(const p of [10,20,25,50,75]) for(let b=2; b<=9; b++) for(let e=2; e<=4; e++){
+    const v = Math.pow(b,e);
+    if(v<=1000 && (p*v)%100===0) lefts.push({p,b,e,val:p*v/100});
+  }
+  for(let b=2; b<=12; b++) for(let e=2; e<=4; e++){
+    const v = Math.pow(b,e);
+    if(v<=1500) rights.push({b,e,val:v});
+  }
+  const pairs = [];
+  for(const L of lefts) for(const R of rights){
+    pairs.push({L, R, gap:Math.abs(L.val-R.val)/Math.max(L.val,R.val)});
+  }
+  return (CMP_PCTPOW_POOL = pairs);
 }
 function cmpPctPow(m){
-  const b1 = rr(2,4), e1 = rr(2,4), b2 = rr(2,5), e2 = rr(2,3);
-  const p = U.choice([10,20,25,50,75]);
-  return cmpItem(cmpPctOfPower(p,b1,e1), cmpPower(b2,e2), {family:'mixed'});
+  const pairs = cmpPctPowPool(), tol = cmpTol(0.25, 0.06, m);
+  const near = pairs.filter(x=>x.gap>0 && x.gap<=tol), eq = pairs.filter(x=>x.gap===0);
+  const pick = (eq.length && Math.random()<0.1) ? U.choice(eq) : U.choice(near.length ? near : pairs);
+  const {L,R} = pick;
+  const it = cmpItem(cmpPctOfPower(L.p,L.b,L.e), cmpPower(R.b,R.e), {family:'mixed'});
+  it.features.gap = pick.gap;
+  return it;
 }
 
 /* ---------- Base 10 (trilha própria) ----------
