@@ -13,6 +13,7 @@
      5. Storage: saneamento de dados corrompidos e migração do formato v2.
      6. Session: rodada completa com a UI "muda" (stubs) — XP, histórico, meta, saída parcial.
      7. Modo livre: contas de todo level/tamanho corretas e, acima de tudo, NADA é salvo nem pontuado.
+     12. Modo sequência (tests/sequence-section.js): gerador, estrelas, desbloqueio, saneamento e rodada completa.
 
    NÃO COBRE: layout/teclado/TTS reais (ver teste de navegador descrito no README).
 
@@ -39,8 +40,8 @@ global.performance = global.performance || { now:()=>Date.now() };
 
 // Mesmos módulos, mesma ordem do index.html — exceto 15-init.js (efeitos colaterais de inicialização).
 const jsDir = path.join(__dirname, '..', 'assets', 'js');
-const MODULES = ['01-utils.js','02-engine-constants.js','03-i18n.js','04-operations.js','05-expression-terms.js','06-tracks.js','06a-skill-catalog.js','06b-exercise-factory.js',
-  '07-storage.js','08-speed-engine.js','08b-coach.js','08c-training-policy.js','09-feedback.js','10-progress.js','11-session.js','12-analytics.js','13-export.js','14-ui.js','14b-free-mode.js','14c-benchmark.js'];
+const MODULES = ['01-utils.js','02-engine-constants.js','03-i18n.js','04-operations.js','05-expression-terms.js','06-tracks.js','06a-skill-catalog.js','06b-exercise-factory.js','06c-sequence-engine.js',
+  '07-storage.js','08-speed-engine.js','08b-coach.js','08c-training-policy.js','09-feedback.js','10-progress.js','11-session.js','12-analytics.js','13-export.js','14-ui.js','14b-free-mode.js','14c-benchmark.js','14d-sequence-mode.js'];
 const engineSrc = MODULES.map(name => fs.readFileSync(path.join(jsDir, name), 'utf8')).join('\n');
 
 let failures = 0, passed = 0;
@@ -2073,6 +2074,8 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   ok(rep2.indexOf('## Gargalos entre trilhas')>=0 && rep2.indexOf('| Soma |')>=0 && rep2.indexOf('## Benchmark quinzenal')>=0, 'relatório para IA: traz gargalos e benchmark');
 }
 
+
+${fs.readFileSync(path.join(__dirname, 'sequence-section.js'), 'utf8')}
 
 })(ok, sleep);
 `;

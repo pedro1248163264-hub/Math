@@ -66,6 +66,7 @@
 
     <button class="btn btn-primary cta" id="btnStart" data-i18n="start_round">Treinar</button>
     <button class="btn btn-ghost free-cta" id="btnFree" data-i18n="free_mode">Modo livre</button>
+    <button class="btn btn-ghost free-cta seq-cta" id="btnSeq"><span data-i18n="seq_mode">Modo sequência</span><small id="seqEntryNote"></small></button>
     <div class="card bench-card hidden" id="benchCard"><div class="bench-due" id="benchDue"></div><button class="btn btn-ghost" id="btnBench" data-i18n="bench_btn">Benchmark</button></div>
 
     <div class="quick-row">
@@ -102,6 +103,28 @@
       <div class="seg free-seg" id="freeSizes"></div>
     </div>
     <button class="btn btn-primary cta" id="freeStart" data-i18n="free_start">Começar</button>
+  </section>
+
+  <!-- ================= SEQUENCE MODE (ladder + setup) ================= -->
+  <section class="screen" id="screen-seq">
+    <div class="navbar"><button class="back" id="seqBack" data-i18n-aria="free_back" aria-label="Voltar">‹</button><div class="title" data-i18n="seq_mode">Modo sequência</div></div>
+    <p class="free-intro" id="seqIntro"></p>
+
+    <div class="card">
+      <div class="section-title"><h2 data-i18n="seq_ladder">Trilha de níveis</h2></div>
+      <div class="seq-progress" id="seqProgress"></div>
+      <div class="ladder" id="seqLevels"></div>
+    </div>
+    <div class="card">
+      <div class="tc-lvl" id="seqLevelName"></div>
+      <div class="seq-desc" id="seqLevelDesc"></div>
+      <div class="tc-tip" id="seqLevelTip" style="margin-top:6px"></div>
+      <div class="seq-record" id="seqRecord"></div>
+      <div class="section-title"><h2 data-i18n="seq_how">Como receber os números</h2></div>
+      <div class="seg free-seg" id="seqModes"></div>
+      <div class="seq-note" id="seqModeNote"></div>
+    </div>
+    <button class="btn btn-primary cta" id="seqStart" data-i18n="seq_start">Começar</button>
   </section>
 
   <!-- ================= BENCHMARK ================= -->
@@ -340,6 +363,7 @@
   <script src="assets/js/06-tracks.js"></script>
   <script src="assets/js/06a-skill-catalog.js"></script>
   <script src="assets/js/06b-exercise-factory.js"></script>
+  <script src="assets/js/06c-sequence-engine.js"></script>
   <script src="assets/js/07-storage.js"></script>
   <script src="assets/js/08-speed-engine.js"></script>
   <script src="assets/js/08b-coach.js"></script>
@@ -352,6 +376,7 @@
   <script src="assets/js/14-ui.js"></script>
   <script src="assets/js/14b-free-mode.js"></script>
   <script src="assets/js/14c-benchmark.js"></script>
+  <script src="assets/js/14d-sequence-mode.js"></script>
   <script src="assets/js/15-init.js"></script>
 </body>
 </html>

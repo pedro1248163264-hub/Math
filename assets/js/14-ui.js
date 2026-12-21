@@ -32,6 +32,7 @@ const UI = {
     this.renderTracks();
     $('btnStart').onclick = ()=>Session.start();
     FreeMode.bind();
+    SequenceMode.bind();
     Benchmark.bind();
     $('btnPause').onclick = ()=>Session.togglePause();
     $('btnResume').onclick = ()=>Session.togglePause();
@@ -48,8 +49,8 @@ const UI = {
       if(document.hidden && Session.active && !Session.paused && !Session.waiting && Session.current && !Session.answering) Session.togglePause();
     });
   },
-  // Quem recebe o teclado: o Modo livre (sem registro) ou a rodada normal.
-  ctl(){ return Benchmark.active ? Benchmark : FreeMode.active ? FreeMode : Session; },
+  // Quem recebe o teclado: o benchmark, o Modo livre (sem registro), o Modo sequência ou a rodada normal.
+  ctl(){ return Benchmark.active ? Benchmark : FreeMode.active ? FreeMode : SequenceMode.active ? SequenceMode : Session; },
   toast(msg){
     const el = $('toast');
     el.textContent = msg; el.classList.add('show');
@@ -58,7 +59,7 @@ const UI = {
   },
   tabScreens:['home','tracks','stats','settings'],
   showScreen(name){
-    if(name!=='training') $('screen-training').classList.remove('free');
+    if(name!=='training') $('screen-training').classList.remove('free', 'seq');
     document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
     $('screen-'+name).classList.add('active');
     document.querySelector('.tabbar').style.display = this.tabScreens.includes(name) ? 'flex' : 'none';
@@ -124,6 +125,7 @@ const UI = {
   renderHome(){
     const s = Store.data, info = Progress.levelInfo(s.player.xp);
     this.renderBenchCard();
+    SequenceMode.renderEntry();
     $('homeLevel').textContent = info.level;
     $('homeTitle').textContent = info.title;
     $('homeXpFill').style.width = Math.round(info.frac*100)+'%';
@@ -537,7 +539,7 @@ const UI = {
   // Contador do dia no HUD (só com meta por tempo): tempo treinado hoje / meta.
   updateHudTime(){
     const el = $('hudTime'); if(!el) return;
-    if(FreeMode.active || Benchmark.active || Progress.goalMode()!=='time'){ el.classList.add('hidden'); return; }
+    if(FreeMode.active || SequenceMode.active || Benchmark.active || Progress.goalMode()!=='time'){ el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.textContent = '⏱ '+U.fmtClock(Progress.todayMs())+' / '+U.fmtClock(Progress.goalMs());
     el.classList.toggle('done', !!Progress.day().goalHit);

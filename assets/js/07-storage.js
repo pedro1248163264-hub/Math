@@ -2,7 +2,7 @@
    assets/js/07-storage.js — persistência local (localStorage): defaults,
    migração (inclusive do formato antigo "v2") e o objeto Store usado por
    todo o app para ler/gravar estado.
-   Depende de: 01-utils.js, 02-engine-constants.js, 06-tracks.js, 06a-skill-catalog.js.
+   Depende de: 01-utils.js, 02-engine-constants.js, 06-tracks.js, 06a-skill-catalog.js, 06c-sequence-engine.js (só SEQ_LEVELS/SEQ_ROUND_SIZE no saneamento do Modo sequência).
    Usado por: todos os módulos que leem configurações, trilhas, XP ou
    histórico (Engine, Progress, Session, Analytics, Export, UI).
    ===================================================================== */
@@ -60,7 +60,8 @@ const Store = {
       bestStreak:0,                     // melhor sequência de acertos (dentro de uma rodada)
       bench:[],
       benchmarkPartial:null,
-      exportMark:{items:0, at:0}        // player.items e data da última exportação p/ IA (zera o contador do aviso)
+      exportMark:{items:0, at:0},       // player.items e data da última exportação p/ IA (zera o contador do aviso)
+      seq:{levels:{}, rounds:0, audio:false}   // Modo sequência (06c): {nível → {s:estrelas, b:melhor, p:rodadas, w:aprovações, t:última}}; independe das trilhas
     };
   },
   // Mescla um objeto salvo sobre os defaults e saneia cada campo (nunca confia no que veio).
@@ -223,8 +224,24 @@ const Store = {
     out.benchmarkPartial = this.sanitizeBench(src.benchmarkPartial?[src.benchmarkPartial]:[])[0]||null;
     const em = (src.exportMark && typeof src.exportMark==='object') ? src.exportMark : {};
     out.exportMark = {items:Math.min(out.player.items, Math.max(0, Math.round(+em.items)||0)), at:Number.isFinite(+em.at) ? +em.at : 0};
+    out.seq = this.sanitizeSeq(src.seq);
     out.settingsVersion = SETTINGS_VERSION;
     out.skillSchemaVersion = SKILL_SCHEMA_VERSION;
+    return out;
+  },
+  // Modo sequência: só níveis existentes, estrelas 0–3, melhor ≤ tamanho da rodada, aprovações ≤ rodadas.
+  sanitizeSeq(raw){
+    const out = {levels:{}, rounds:0, audio:false};
+    if(!raw || typeof raw!=='object') return out;
+    const n = SEQ_LEVELS.length, lv = (raw.levels && typeof raw.levels==='object') ? raw.levels : {};
+    Object.keys(lv).forEach(k=>{
+      const l = Math.round(+k), e = lv[k];
+      if(!(l>=1 && l<=n) || !e || typeof e!=='object') return;
+      const p = Math.max(0, Math.round(+e.p)||0);
+      out.levels[l] = {s:U.clamp(Math.round(+e.s)||0, 0, 3), b:U.clamp(Math.round(+e.b)||0, 0, SEQ_ROUND_SIZE), p, w:U.clamp(Math.round(+e.w)||0, 0, p), t:Number.isFinite(+e.t) ? Math.max(0, +e.t) : 0};
+    });
+    out.rounds = Math.max(0, Math.round(+raw.rounds)||0);
+    out.audio = !!raw.audio;
     return out;
   },
   // Benchmarks salvos: números finitos e dentro de faixas plausíveis; trilhas/levels inválidos descartados.

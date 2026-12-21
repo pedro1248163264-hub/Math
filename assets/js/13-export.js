@@ -166,6 +166,20 @@ const Export = {
     if(d.benchmarkPartial&&!d.benchmarkPartial.complete) L.push('',`Benchmark interrompido preservado: ${d.benchmarkPartial.c}/${d.benchmarkPartial.n} itens; não foi usado em comparações.`);
     L.push('');
 
+    // ---- modo sequência (progresso próprio; não entra em XP nem nas trilhas) ----
+    if(SeqCore.hasPlayed()){
+      L.push('## Modo sequência (soma de números que passam um a um)','');
+      L.push('Independente das trilhas: não gera XP nem entra no sorteio. Rodada = '+SEQ_ROUND_SIZE+' sequências; passa com '+SEQ_PASS+'+ acertos; 1★ = '+SEQ_PASS+'–'+(SEQ_ROUND_SIZE-2)+', 2★ = '+(SEQ_ROUND_SIZE-1)+', 3★ = '+SEQ_ROUND_SIZE+'.');
+      L.push('Liberado até o nível '+SeqCore.unlockedUpTo()+' de '+SeqCore.count()+' · '+SeqCore.totalStars()+' de '+SeqCore.count()*3+' estrelas · '+SeqCore.state().rounds+' rodadas.','');
+      L.push('| Nível | Números × dígitos | ms/número | Subtração | Estrelas | Melhor | Aprovações |','|---|---|---|---|---|---|---|');
+      for(let l=1;l<=SeqCore.count();l++){
+        const inf = SeqCore.info(l); if(!inf.plays) continue;
+        const dfn = SeqCore.def(l);
+        L.push('| '+l+' | '+dfn.n+' × '+dfn.d+' | '+dfn.ms+' | '+(dfn.sub?'sim':'não')+' | '+inf.stars+' | '+inf.best+'/'+SEQ_ROUND_SIZE+' | '+inf.passes+'/'+inf.plays+' |');
+      }
+      L.push('');
+    }
+
     // ---- marcos ----
     L.push('## Marcos (nivelamento, provas, levels, patentes, reforços)','');
     if(!d.events.length) L.push('_Nenhum marco registrado ainda._');

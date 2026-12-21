@@ -29,6 +29,18 @@ Pesos de seleção configurados no código: base 1; fraqueza 1,2; revisão venci
 
 Erros e timeouts são registrados sem apagar conquistas. Prováveis lapsos de digitação aparecem com confiança baixa e não reduzem a estimativa de fluência. O feedback reconhece com alta confiança transporte omitido e simplificação incompleta; outros erros permanecem não classificados.
 
+## Modo sequência
+
+Treino de somar de cabeça enquanto a conta passa (estilo *flash anzan*): os números aparecem **um de cada vez** e somem — ou são lidos em voz alta, na opção **Ouvir** — e a pessoa digita o total no fim. É o que as trilhas normais não cobram: aqui o difícil é manter e atualizar um total, e o ritmo é imposto pelo próprio exercício.
+
+- **Trilha própria de 20 níveis.** Cada nível combina quantos números (3 a 15), quantos dígitos cada um (1 a 3) e quanto tempo cada número fica na tela (de 2,4 s a 0,7 s). A partir do nível 8 entram subtrações (o número subtraído aparece com `−`; o total corrente nunca fica negativo).
+- **Rodada = 10 sequências; passa com 7 acertos.** Estrelas: 7–8 acertos = 1★, 9 = 2★, 10 = 3★; guarda-se a melhor. O nível seguinte abre quando o anterior tem pelo menos 1★ (sem pular níveis). Errar nunca tira estrela, recorde nem nível aberto, e passar o último nível conclui a trilha.
+- **Depois de um erro** a tela mostra a resposta certa e a sequência inteira (`47 + 23 − 18`) para conferir onde o total saiu do caminho.
+- **Sair no meio não grava nada**; só rodada completa grava. Se o app for escondido durante a exibição, a sequência recomeça (a mesma) ao voltar.
+- **Independente das trilhas adaptativas.** Não gera XP, não conta para a meta nem para o relógio do dia, não entra no histórico, no log nem no sorteio de contas (`Engine`/`Coach`). O único estado salvo é `Store.data.seq`, e o relatório para IA ganha uma seção própria depois da primeira rodada.
+- **Código:** a lógica pura (tabela de níveis, gerador, estrelas, desbloqueio) está em `assets/js/06c-sequence-engine.js` (`SeqCore`); a tela e o fluxo da rodada, em `assets/js/14d-sequence-mode.js` (`SequenceMode`), que reaproveita a tela de treino e o teclado como o Modo livre. Para mexer na dificuldade, edite `SEQ_LEVELS`.
+- **Ideia para depois:** entrar no sorteador de trilhas (hoje de propósito fora), o que exigiria um `skillId` próprio no catálogo (`06a`) e migração em `07-storage.js`.
+
 ## Dados e benchmark
 
 O armazenamento principal usa `calcrapido_db_v3`. A migração preserva o histórico legado, o progresso e as estrelas. Estados de habilidade ficam independentes de a trilha estar ativa. O histórico analítico guarda até 1.500 tentativas adaptativas com habilidade, eixo, família, tags, versão, dificuldade, prazo, tempos cognitivo/total/motor, resultado e revisão.

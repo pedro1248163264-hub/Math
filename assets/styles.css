@@ -856,3 +856,25 @@ html[data-visual-theme="minimal"] .cta{box-shadow:none;}
 .bench-th .sym{width:26px; height:26px; border-radius:50%; background:var(--c); color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-num); font-weight:800; font-size:0.78rem;}
 .bench-z{margin-left:auto; font-family:var(--font-num); font-weight:800;}
 .bench-good{color:#22C55E;} .bench-bad{color:#F59E0B;}
+
+/* ---------- Modo sequência (14d-sequence-mode.js) ---------- */
+.seq-cta{display:flex; flex-direction:column; align-items:center; gap:2px;}
+.seq-cta small{font-size:0.72rem; font-weight:600; color:var(--dim);}
+.seq-progress{font-size:0.82rem; color:var(--dim); margin:-4px 0 4px;}
+button.seq-lad{font-family:inherit; color:var(--text); cursor:pointer; min-width:46px; min-height:46px; border-color:var(--border);}
+button.seq-lad.cur{border-color:var(--c); background:var(--surface-2);}
+button.seq-lad.lock span{letter-spacing:0; font-size:0.7rem;}
+.seq-desc{font-size:0.9rem; margin-top:4px;}
+.seq-record{font-size:0.8rem; color:var(--dim); margin:8px 0 14px;}
+.seq-note{font-size:0.78rem; color:var(--dim); margin-top:8px;}
+#seqStart:disabled{opacity:0.45; cursor:not-allowed;}
+/* na rodada: sem pausa e sem combo (não há relógio); a barra mostra o avanço pelas sequências */
+#screen-training.seq #btnPause, #screen-training.seq .hud-combo{display:none;}
+/* o número que passa: fonte monoespaçada para a largura não "pular" de um número para o outro */
+.seq-num, .seq-q, .seq-ready, .seq-recap, .seq-dots{display:block; text-align:center;}
+.seq-num{font-family:var(--font-num); font-weight:800; font-variant-numeric:tabular-nums; font-size:clamp(3.4rem, 20vw, 5.6rem); line-height:1.1; letter-spacing:-0.02em;}
+.seq-num .sg{color:var(--bad); margin-right:0.18em;}
+.seq-q{font-family:var(--font-num); font-weight:800; font-size:clamp(3rem, 17vw, 4.6rem); line-height:1.1; color:var(--dim);}
+.seq-ready{font-size:1.1rem; font-style:italic; color:var(--dim); letter-spacing:0.02em;}
+.seq-recap{font-family:var(--font-num); font-weight:700; font-size:clamp(1.1rem, 5.4vw, 1.6rem); line-height:1.45; word-break:break-word;}
+.seq-dots{font-size:1.4rem; letter-spacing:0.25em; color:var(--c, var(--accent));}
