@@ -161,7 +161,6 @@ function exerciseAuditAnswer(gen){
   if(gen.op==='unidade') return near(gen.value*gen.factor);
   if(gen.op==='base10'){
     if(gen.mode==='coef') return near(gen.value/Math.pow(10,gen.exp));
-    if(gen.mode==='product') return near(gen.expA+gen.expB);
     return near(Math.round(Math.log(gen.value/gen.coef)/Math.LN10));
   }
   return null;

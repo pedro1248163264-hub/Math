@@ -867,10 +867,6 @@ const UI = {
       const times = this.mathSpan(' × ', 'math-operator'), eq = this.mathSpan(' = ', 'math-operator');
       if(item.mode==='coef'){
         line.append(this.mathSpan('?'), times, this.mathPowerTen(item.exp), eq, this.mathSpan(U.fmtNum(item.value)));
-      } else if(item.mode==='product'){
-        line.append(this.mathSpan('('), this.mathSpan(String(item.coefA)), times, this.mathPowerTen(item.expA), this.mathSpan(')'),
-          times, this.mathSpan('('), this.mathSpan(String(item.coefB)), times, this.mathPowerTen(item.expB), this.mathSpan(')'),
-          eq, this.mathSpan(String(item.coef)), times, this.mathPowerTen('?'));
       } else {
         line.append(this.mathSpan(U.fmtNum(item.value)), eq, this.mathSpan(U.fmtNum(item.coef)), times, this.mathPowerTen('?'));
       }

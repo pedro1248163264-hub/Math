@@ -961,14 +961,6 @@ function b10Coef(m){
   return {op:'base10', mode:'coef', value, exp, answer:coef,
     exprText:`? × 10${toSup(exp)} = ${U.fmtNum(value)}`, features:{base10:true, decimalPlaces:1}};
 }
-function b10Product(m){
-  const coefA = rr(2,4), coefB = rr(2, Math.max(2, Math.floor(9/coefA)));
-  const expA = rr(1,3), expB = rr(1,3);
-  return {op:'base10', mode:'product', coefA, expA, coefB, expB, coef:coefA*coefB, answer:expA+expB,
-    exprText:`(${coefA} × 10${toSup(expA)}) × (${coefB} × 10${toSup(expB)}) = ${coefA*coefB} × 10?`,
-    features:{base10:true}};
-}
-
 /* ---------- Unidades (trilha própria) ----------
    Conversões com fator exato; o gerador escolhe um valor "bonito" (ou a resposta, nos
    levels com decimais) e o item guarda o fator usado, para conferência independente. */
@@ -1617,10 +1609,7 @@ const TRACKS = {
      gen(m,tr){ return b10Norm(m); }},
     {n:['Qual é o coeficiente?','What is the coefficient?'], goal:4000, shape:null,
      tip:['Divida pelo 10 elevado: ? × 10⁴ = 36000 → ? = 36000 ÷ 10000 = 3,6.','Divide by the power of ten: ? × 10⁴ = 36000 → ? = 36000 ÷ 10000 = 3.6.'],
-     gen(m,tr){ return b10Coef(m); }},
-    {n:['Produto em notação científica','Scientific notation product'], goal:4600, shape:null,
-     tip:['Multiplique os coeficientes e SOME os expoentes: (3 × 10²) × (2 × 10³) = 6 × 10⁵.','Multiply the coefficients and ADD the exponents: (3 × 10²) × (2 × 10³) = 6 × 10⁵.'],
-     gen(m,tr){ return b10Product(m); }}
+     gen(m,tr){ return b10Coef(m); }}
   ]},
 
   unidades:{ sym:'↔', color:'#F43F5E', op:'unidade', label:['Unidades','Units'], levels:[
@@ -1774,7 +1763,7 @@ const TRACK_TOPICS = {
   base10:[
     {id:'shift', levels:[1,2,3], name:['Deslocar a vírgula','Move the decimal point']},
     {id:'notation', levels:[4,5], name:['Notação com expoente','Exponent notation']},
-    {id:'scientific', levels:[6,7,8,9], name:['Notação científica','Scientific notation']}
+    {id:'scientific', levels:[6,7,8], name:['Notação científica','Scientific notation']}
   ],
   unidades:[
     {id:'length', levels:[1,2,3], name:['Comprimento','Length']},

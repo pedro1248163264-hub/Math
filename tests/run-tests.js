@@ -147,7 +147,6 @@ function evalItem(it){
     case 'comparacao': return Math.sign(it.left.num*it.right.den - it.right.num*it.left.den);
     case 'base10':
       if(it.mode==='coef') return round6b10(it.value/Math.pow(10,it.exp));
-      if(it.mode==='product') return it.expA + it.expB;
       return Math.round(Math.log(it.value/it.coef)/Math.LN10);
     case 'unidade': return round6b10(it.value*it.factor);
     case 'razao':
@@ -1699,7 +1698,7 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
       expressoes:[3000,3800,4200,6000,5500,7000,5000,6000,7500,9000,7000,7500,8500,9500,10000],
       equacoes:[2500,3000,3200,4000,4500,5500,5000,6000,7500,7000,8000,9000],
       comparacoes:[2200,2600,3200,3000,3600,3800,3400,4200,4800,5200,6000],
-      base10:[1800,2300,2600,2800,3400,3200,3800,4000,4600],
+      base10:[1800,2300,2600,2800,3400,3200,3800,4000],
       unidades:[2000,2600,3600,2200,2200,2600,3400,3800,4200],
       potencias:[2200,2900,3500,2600,3400,4200,5200,5600,6500],
       razoes:[2500,3600,3800,4500,4800,5200]

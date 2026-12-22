@@ -140,7 +140,6 @@ function spokenPhrase(item, voiceLang){
     const unknownExp = voiceLang==='en-US' ? 'what exponent' : 'qual expoente';
     const unknownCoef = voiceLang==='en-US' ? 'what coefficient' : 'qual coeficiente';
     if(item.mode==='coef') return `${unknownCoef} ${w.multiplicacao} 10 ${pow(item.exp)} ${w.equals} ${val}`;
-    if(item.mode==='product') return `${w.open} ${spokenNum(item.coefA, voiceLang)} ${w.multiplicacao} 10 ${pow(item.expA)} ${w.close} ${w.multiplicacao} ${w.open} ${spokenNum(item.coefB, voiceLang)} ${w.multiplicacao} 10 ${pow(item.expB)} ${w.close} ${w.equals} ${coef} ${w.multiplicacao} 10 ${w.pow} ${unknownExp}`;
     return `${val} ${w.equals} ${coef} ${w.multiplicacao} 10 ${w.pow} ${unknownExp}`;
   }
   if(item.op==='unidade'){
