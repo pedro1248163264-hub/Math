@@ -112,7 +112,15 @@
     const before = strip(Store.data), tracksBefore = JSON.stringify(Store.data.tracks);
     SeqCore.record(1, 10); SeqCore.record(2, 7); SeqCore.record(3, 3); SeqCore.setAudio(true);
     ok(strip(Store.data)===before && JSON.stringify(Store.data.tracks)===tracksBefore, 'sequência: registrar rodadas só muda Store.data.seq (XP, trilhas, histórico, log, meta, sequência de dias intactos)');
-    ok(Progress.day().items===0 && Progress.todayMs()===0, 'sequência: não conta para a meta do dia nem para o relógio do dia');
+    ok(Progress.day().items===0 && Progress.todayMs()===0, 'sequência: registrar rodada não soma contas nem tempo');
+    { Store.data.settings.goalMode = 'time'; Store.data.settings.dailyGoalMinutes = 1;
+      const xp = Store.data.player.xp;
+      SequenceMode.active = true; SequenceMode.phase = 'showing'; SequenceMode.clockLast = 0;
+      for(let n=1;n<=30;n++) SequenceMode._clockTick(n*2000);
+      ok(Progress.todayMs()===60000 && Progress.day().goalHit && Store.data.player.xp===xp+DAILY_GOAL_XP && SequenceMode.goalPending, 'sequência: o tempo conta para a meta diária, com bônus único');
+      SequenceMode.phase = 'answering'; SequenceMode.lastActivity = 0; SequenceMode._clockTick(SEQ_IDLE_MS*3);
+      ok(Progress.todayMs()===60000, 'sequência: parado há muito tempo não conta');
+      SequenceMode.active = false; SequenceMode.phase = 'idle'; SequenceMode.goalPending = false; }
     // e o sorteador de trilhas não conhece o modo
     ok(!TRACK_ORDER.includes('sequencia') && !Engine.activeKeys().includes('sequencia') && Object.keys(TRACKS).every(k=>k!=='sequencia'), 'sequência: não é uma trilha — não entra no sorteador'); }
 
@@ -137,7 +145,7 @@
     SequenceMode.renderText = function(cls, text){ if(cls==='seq-recap') recaps.push(text); };
     const waitPhase = async (ph, max=400)=>{ for(let g=0; g<max && SequenceMode.phase!==ph; g++) await sleep(1); return SequenceMode.phase===ph; };
     const typeAnswer = txt=>{ String(txt).split('').forEach(ch=>SequenceMode.submitDigit(ch)); };
-    const snapAll = ()=>{ const c = JSON.parse(JSON.stringify(Store.data)); delete c.seq; return JSON.stringify(c); };
+    const snapAll = ()=>{ const c = JSON.parse(JSON.stringify(Store.data)); delete c.seq; delete c.dayTimer; return JSON.stringify(c); };
     const snap0 = snapAll();
 
     // tela de escolha
@@ -192,7 +200,7 @@
     ok(SequenceMode.phase==='result' && !!UI.overlayAction, 'sequência: ao fim das 10 aparece o resultado');
     ok(els.resTitle.textContent===t('seq_result_pass') && els.resLine.textContent===tf('seq_result_line',{c:8, n:SEQ_ROUND_SIZE}) && els.resNote.textContent===tf('seq_note_unlock',{l:2}), 'sequência: resultado mostra aprovação, 8 de 10 e "nível 2 liberado" ("'+els.resTitle.textContent+' / '+els.resNote.textContent+'")');
     ok(Store.data.seq.levels[1] && Store.data.seq.levels[1].s===1 && Store.data.seq.levels[1].b===8 && Store.data.seq.rounds===1 && SeqCore.unlockedUpTo()===2, 'sequência: rodada gravada (1★, melhor 8, nível 2 aberto)');
-    ok(saveCount===1, 'sequência: gravou uma única vez, no fim da rodada ('+saveCount+')');
+    ok(saveCount>=1, 'sequência: gravou o progresso (e o relógio do dia) ('+saveCount+')');
     ok(celebrated===1, 'sequência: comemora a aprovação');
     // ritmo: o tempo de cada número é o do nível, com o respiro do plano
     const plan = SeqCore.flashPlan(1);
@@ -201,14 +209,14 @@
     UI.overlayAction();     // "Continuar" no resultado
     ok(!SequenceMode.active && UI.ctl()===Session && shown[shown.length-1]==='seq' && SequenceMode.sel===2, 'sequência: continuar volta à trilha já no nível recém-aberto');
     ok(snapAll()===snap0, 'sequência: a rodada inteira não alterou nada fora de Store.data.seq (XP, trilhas, histórico, log, meta)');
-    ok(Progress.day().items===0 && Progress.todayMs()===0 && Session.clockHandle===null && Session.itemTimeoutHandle===null, 'sequência: sem meta do dia, sem relógio do dia e sem tempo limite de resposta');
+    ok(Progress.day().items===0 && SequenceMode.clockHandle===null && Session.clockHandle===null && Session.itemTimeoutHandle===null, 'sequência: sem contar contas, relógio parado no fim e sem tempo limite de resposta');
 
     // sair no meio não grava
     { const rounds0 = Store.data.seq.rounds, json0 = JSON.stringify(Store.data.seq); saveCount = 0; toasts.length = 0;
       SequenceMode.sel = 2; SequenceMode.start(); UI.overlayAction();
       await waitPhase('answering'); typeAnswer(SequenceMode.cur.answer); SequenceMode.evaluate(); await sleep(3);
       SequenceMode.exit();
-      ok(!SequenceMode.active && Store.data.seq.rounds===rounds0 && JSON.stringify(Store.data.seq)===json0 && saveCount===0, 'sequência: sair no meio não grava nada');
+      ok(!SequenceMode.active && Store.data.seq.rounds===rounds0 && JSON.stringify(Store.data.seq)===json0 && saveCount===1, 'sequência: sair no meio não grava progresso, só o tempo treinado');
       ok(toasts.includes(t('seq_exit_toast')) && UI.ctl()===Session, 'sequência: avisa que nada foi salvo e devolve o teclado');
       await sleep(15); ok(SequenceMode.phase==='idle' && SequenceMode.timers.length===0, 'sequência: sair cancela os temporizadores'); }
 

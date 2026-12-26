@@ -539,7 +539,7 @@ const UI = {
   // Contador do dia no HUD (só com meta por tempo): tempo treinado hoje / meta.
   updateHudTime(){
     const el = $('hudTime'); if(!el) return;
-    if(FreeMode.active || SequenceMode.active || Benchmark.active || Progress.goalMode()!=='time'){ el.classList.add('hidden'); return; }
+    if(FreeMode.active || Benchmark.active || Progress.goalMode()!=='time'){ el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.textContent = '⏱ '+U.fmtClock(Progress.todayMs())+' / '+U.fmtClock(Progress.goalMs());
     el.classList.toggle('done', !!Progress.day().goalHit);

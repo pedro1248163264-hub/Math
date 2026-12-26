@@ -426,6 +426,15 @@ ok(!TRACKS.potencia && !TRACKS.raiz, 'não há trilhas próprias de potência/ra
   ok(cmpFar===0, 'comparações: os dois lados ficam a ≤ 30% um do outro nos níveis não conceituais ('+cmpFar+' fora)');
   ok(cmpEq/cmpTot<0.25, 'comparações: "=" não domina a trilha ('+(100*cmpEq/cmpTot).toFixed(0)+'%)');
 
+  // Nível 10 e 11: os dois lados nunca repetem o mesmo termo (12² ? 12² + 7).
+  let cmpRepeat = 0;
+  for(const L of [10,11]) for(let i=0;i<3000;i++){
+    const it = Engine.generateItem('comparacoes', L, Math.random(), {});
+    const terms = s=>s.match(/√\d+|\d+[²³⁴⁵⁶⁷]/g)||[];
+    if(terms(it.left.texto).some(x=>terms(it.right.texto).includes(x))) cmpRepeat++;
+  }
+  ok(cmpRepeat===0, 'comparações: níveis altos não repetem termo dos dois lados ('+cmpRepeat+')');
+
   // Unidades: o fator guardado confere com a tabela e a escada completa fica em valores pequenos.
   let unitBad = 0, ladderMax = 0;
   for(let L=1; L<=TRACKS.unidades.levels.length; L++) for(let i=0;i<250;i++){

@@ -861,31 +861,67 @@ function cmpRootPower(m){
     for(let k=-kMax;k<=kMax;k++) if(k!==0) add(t+(k>0?' + '+k:' − '+(-k)), sq+k);
   }
   if(!rightPool.length) return cmpItem(cmpOp('√144',12,1), cmpOp('3'+toSup(2)+' + 2',11,1), {family:'rootpow', gap:1/12});
-  const near = rightPool.filter(x=>x.num!==lv);
-  const R = U.choice(near.length && Math.random()>0.08 ? near : rightPool);
+  // Nunca repete o mesmo termo dos dois lados (12² ? 12² + 7 se resolve sem calcular nada).
+  const fair = rightPool.filter(x=>x.texto.split(' ')[0]!==L.texto);
+  if(!fair.length) return cmpRootPower(m);
+  const near = fair.filter(x=>x.num!==lv);
+  const R = U.choice(near.length && Math.random()>0.08 ? near : fair);
   const it = cmpItem(L, R, {family:'rootpow'});
   it.features.gap = cmpGap(L,R);
   return it;
+}
+/* Nível mestre: conta dos DOIS lados (13² − √196 ? 5³ + 6²), sem base ou raiz em comum,
+   para não dar para cancelar termos: é preciso calcular os dois valores. */
+let CMP_COMPOUND_POOL = null;
+function cmpCompoundPool(){
+  if(CMP_COMPOUND_POOL) return CMP_COMPOUND_POOL;
+  const powers = [], terms = [];
+  for(let b=6;b<=16;b++) powers.push({t:b+toSup(2), v:b*b, k:b});
+  for(let b=3;b<=7;b++) powers.push({t:b+toSup(3), v:b*b*b, k:b});
+  powers.push({t:'2'+toSup(7), v:128, k:2}, {t:'3'+toSup(4), v:81, k:3});
+  for(let r=6;r<=25;r++) terms.push({t:'√'+(r*r), v:r, k:r});
+  terms.push(...powers);
+  const out = [];
+  for(const a of powers) for(const b of terms){
+    if(a.k===b.k) continue;
+    out.push({t:a.t+' + '+b.t, v:a.v+b.v, keys:[a.k,b.k]});
+    if(a.v-b.v>=20) out.push({t:a.t+' − '+b.t, v:a.v-b.v, keys:[a.k,b.k]});
+  }
+  return (CMP_COMPOUND_POOL = out);
+}
+function cmpCompound(m){
+  const pool = cmpCompoundPool(), tol = cmpTol(0.15, 0.07, m);
+  for(;;){
+    const L = U.choice(pool);
+    const near = pool.filter(R=>!R.keys.some(k=>L.keys.includes(k)) && Math.abs(L.v-R.v)<=tol*Math.max(L.v,R.v));
+    const diff = near.filter(R=>R.v!==L.v);
+    const list = diff.length && Math.random()>0.08 ? diff : near;
+    if(!list.length) continue;
+    const R = U.choice(list);
+    const it = cmpItem(cmpOp(L.t, L.v, 1), cmpOp(R.t, R.v, 1), {family:'master'});
+    it.features.gap = cmpGap(it.left, it.right);
+    return it;
+  }
 }
 function cmpMasterMix(m){
   const r = Math.random(), tol = cmpTol(0.28, 0.10, m);
   if(r < 0.34){
     const b=rr(2, mix(4,9,m)), e=rr(2, b<=3?5:4), pv=Math.pow(b,e);
-    if(pv>1500) return cmpRootPower(m);
+    if(pv>1500) return cmpCompound(m);
     const d=U.choice([4,5,6,8,10]), nMax=Math.max(1, Math.min(d-1, Math.ceil(pv*1.2))), opts=[];
     for(let nn=1;nn<=nMax;nn++) for(const delta of [-1,0,1]){
       const unit=Math.max(1, Math.round(pv/nn)+delta), val=nn*unit;
       const gap=Math.abs(pv-val)/Math.max(pv,val);
       if(gap<=tol) opts.push({n:nn,unit,gap});
     }
-    if(!opts.length) return cmpRootPower(m);
+    if(!opts.length) return cmpCompound(m);
     const near=opts.filter(x=>x.gap>0);
     const pick=U.choice(near.length && Math.random()>0.08 ? near : opts);
     return cmpItem(cmpPower(b,e), cmpFracOf(pick.n,d,d*pick.unit), {family:'master', gap:pick.gap});
   } else if(r < 0.67){
     const p=U.choice([20,25,40,50,75]), b=rr(2,mix(3,6,m)), e=rr(3,4), pv=Math.pow(b,e);
     const target=p*pv/100;
-    if((p*pv)%100!==0 || target>1500 || target<2) return cmpRootPower(m);
+    if((p*pv)%100!==0 || target>1500 || target<2) return cmpCompound(m);
     const opts=[];
     for(let sq=2;sq<=Math.min(20, Math.ceil(target*1.3));sq++) for(const jitter of [-1,0,1]){
       const k=Math.round(target-sq)+jitter;
@@ -893,12 +929,12 @@ function cmpMasterMix(m){
       const val=sq+k, gap=Math.abs(target-val)/Math.max(target,val);
       if(gap<=tol) opts.push({sq,k,gap});
     }
-    if(!opts.length) return cmpRootPower(m);
+    if(!opts.length) return cmpCompound(m);
     const near=opts.filter(x=>x.gap>0);
     const pick=U.choice(near.length && Math.random()>0.08 ? near : opts);
     return cmpItem(cmpPctOfPower(p,b,e), cmpOp('√'+(pick.sq*pick.sq)+' + '+pick.k, pick.sq+pick.k, 1), {family:'master', gap:pick.gap});
   }
-  return cmpRootPower(m);
+  return cmpCompound(m);
 }
 /* ---------- Base 10 (trilha própria) ----------
    L1–3 usam termos normais (inteiro/decimal × ou ÷ 10/100/1000). L4 em diante usam

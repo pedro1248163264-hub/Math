@@ -5,10 +5,11 @@
    A lógica (níveis, gerador, estrelas, desbloqueio, estado salvo) mora em 06c-sequence-engine.js
    (SeqCore); aqui só há apresentação e o fluxo da rodada.
 
-   REGRA DE OURO: este módulo só escreve em Store.data.seq, e só por SeqCore.record/setAudio.
-   Não usa Engine/Coach/Progress/Session — logo não gera XP, não conta para a meta do dia nem
-   para o relógio do dia, não entra no histórico/log/marcos e não influencia o sorteio de contas
-   das trilhas. Rodada abandonada (✕, ou trocar de app e não voltar) não grava nada.
+   REGRA DE OURO: o progresso do modo vive só em Store.data.seq (SeqCore.record/setAudio).
+   O TEMPO de rodada conta para o relógio do dia (Progress.addTime) e, com meta por tempo, pode
+   bater a meta (sequência de dias + bônus DAILY_GOAL_XP). Não usa Engine/Coach/Session: as
+   sequências não contam como contas, não entram no histórico/log nem no sorteio das trilhas.
+   Rodada abandonada (✕) não grava progresso no modo, mas o tempo treinado continua valendo.
 
    A rodada reaproveita a tela de treino (teclado, campo de resposta, barra, overlays) como o
    Modo livre faz: o teclado é entregue a este módulo por UI.ctl() enquanto `active`.
@@ -18,6 +19,7 @@
    ===================================================================== */
 
 const SEQ_AUDIO_GAP_MS = 250;   // respiro entre um número falado e o seguinte
+const SEQ_IDLE_MS = 60000;      // sem tocar em nada por isso tudo, o relógio do dia para de contar
 const SEQ_MAX_TYPED = 7;        // a maior resposta tem 5 dígitos; sobra folga para erros de digitação
 
 const SequenceMode = {
@@ -28,6 +30,41 @@ const SequenceMode = {
   typed:'', answering:false, awaitingNext:false, inputLocked:true,
   phase:'idle',          // idle | ready | showing | answering | feedback | result
   timers:[], playToken:0, restartPending:false,
+  clockHandle:null, clockLast:0, clockSaved:0, lastActivity:0, goalPending:false,
+
+  /* ----- relógio do dia ----- */
+  _clockStart(){
+    this._clockStop();
+    this.clockLast = this.clockSaved = this.lastActivity = U.now();
+    this.clockHandle = setInterval(()=>this._clockTick(), CLOCK_TICK_MS);
+    if(this.clockHandle && this.clockHandle.unref) this.clockHandle.unref();
+  },
+  _clockStop(){ if(this.clockHandle){ clearInterval(this.clockHandle); this.clockHandle = null; } },
+  _clockTick(now){
+    now = now==null ? U.now() : now;
+    const dt = now - this.clockLast; this.clockLast = now;
+    if(!this.active || (typeof document!=='undefined' && document.hidden)) return;
+    if(this.phase==='idle' || this.phase==='result' || this.phase==='goal' || (this.phase==='ready' && !this.cur)) return;
+    if(this.phase!=='showing' && now-this.lastActivity>SEQ_IDLE_MS) return;
+    const r = Progress.addTime(Math.min(dt, CLOCK_MAX_GAP_MS));
+    UI.updateHudTime();
+    if(r.goalJustHit){
+      Progress.addXp(DAILY_GOAL_XP);
+      this.goalPending = true;           // o aviso espera a sequência atual terminar
+      Store.save();
+    } else if(now-this.clockSaved>5000){ this.clockSaved = now; Store.save(); }
+  },
+  // Aviso de meta batida, entre uma sequência e outra (nunca durante os números).
+  _announceGoal(onContinue){
+    this.goalPending = false;
+    Sound.levelUp(); Haptics.celebrate();
+    if(Store.data.settings.goalAlert!=='screen'){
+      UI.toast(tf('ev_goal', {n:DAILY_GOAL_XP})); UI.celebrate('goal'); onContinue(); return;
+    }
+    this.phase = 'goal'; this.inputLocked = true;
+    UI.showGoalReached({mode:Progress.goalMode(), items:Progress.day().items, goal:Progress.goal(), ms:Progress.todayMs(), goalMs:Progress.goalMs(),
+      xp:DAILY_GOAL_XP, streak:Progress.currentStreak()}, ()=>{ if(this.active) onContinue(); }, ()=>this.exit());
+  },
 
   /* ----- textos ----- */
   describe(level){
@@ -104,7 +141,8 @@ const SequenceMode = {
     UI.resetTraining(0);
     $('screen-training').classList.add('seq');
     UI.showScreen('training');
-    this.setChip(); this.renderBar();
+    this.setChip(); this.renderBar(); UI.updateHudTime();
+    this.goalPending = false; this._clockStart();
     $('equationText').replaceChildren();
     this.showIntro(()=>this.nextSequence());
   },
@@ -155,6 +193,7 @@ const SequenceMode = {
   nextSequence(){
     if(!this.active) return;
     this._clearTimers();
+    if(this.goalPending){ this._announceGoal(()=>this.nextSequence()); return; }
     if(this.round.idx>=SEQ_ROUND_SIZE){ this.finish(); return; }
     this.cur = SeqCore.generate(this.round.level);
     this.prepare();
@@ -197,6 +236,7 @@ const SequenceMode = {
   /* ----- os números passando ----- */
   play(){
     if(!this.active || !this.cur) return;
+    this.lastActivity = U.now();
     const seq = this.cur, r = this.round, plan = SeqCore.flashPlan(r.level), token = ++this.playToken;
     this.phase = 'showing';
     let i = 0;
@@ -224,6 +264,7 @@ const SequenceMode = {
   },
   askAnswer(){
     if(!this.active) return;
+    this.lastActivity = U.now();
     this.phase = 'answering'; this.answering = false; this.inputLocked = false;
     const el = $('equationText');
     const q = document.createElement('span'); q.className = 'seq-q'; q.textContent = '?';
@@ -234,6 +275,7 @@ const SequenceMode = {
   /* ----- entrada de resposta (mesma interface do Session/FreeMode, usada pelo teclado) ----- */
   submitDigit(d){
     if(!this.active || !this.cur || this.phase!=='answering' || this.answering || this.awaitingNext || this.inputLocked) return;
+    this.lastActivity = U.now();
     if(d==='back'){ this.typed = this.typed.slice(0,-1); UI.updateAnswerDisplay(this.typed); return; }
     if(d==='sign' || d==='dec' || d==='slash') return;     // a resposta é sempre um inteiro positivo
     if(this.typed.length>=SEQ_MAX_TYPED) return;
@@ -249,6 +291,7 @@ const SequenceMode = {
     if(this.awaitingNext){ this.awaitingNext = false; UI.clearAnswerFeedback(); this.nextSequence(); return; }
     if(this.answering || this.inputLocked || this.phase!=='answering') return;
     if(!this.typed.length){ UI.toast(t('answer_required')); return; }
+    this.lastActivity = U.now();
     this.answering = true;
     const seq = this.cur, r = this.round, correct = (+this.typed)===seq.answer;
     r.idx++; if(correct) r.hits++;
@@ -271,7 +314,7 @@ const SequenceMode = {
   /* ----- fim da rodada ----- */
   finish(){
     const r = this.round;
-    this._clearTimers();
+    this._clearTimers(); this._clockTick(); this._clockStop();   // SeqCore.record grava tudo junto
     this.phase = 'result'; this.answering = true; this.inputLocked = true;   // teclado travado atrás do resultado
     const res = SeqCore.record(r.level, r.hits) || {level:r.level, correct:r.hits, stars:SeqCore.starsFor(r.hits), pass:false, bestStars:0, missing:Math.max(0, SEQ_PASS-r.hits), unlocked:0};
     this.showResult(res);
@@ -303,6 +346,8 @@ const SequenceMode = {
   /* ----- saída: volta para a trilha de níveis ----- */
   leave(selLevel){
     this._clearTimers();
+    if(this.clockHandle){ this._clockTick(); this._clockStop(); Store.save(); }   // guarda o tempo de uma rodada abandonada
+    this.goalPending = false;
     this.active = false; this.cur = null; this.round = null; this.phase = 'idle';
     this.answering = false; this.awaitingNext = false; this.inputLocked = true; this.restartPending = false;
     $('screen-training').classList.remove('seq');
